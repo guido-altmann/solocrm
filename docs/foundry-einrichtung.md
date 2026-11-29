@@ -50,7 +50,7 @@ Die Anfrage der App enthält Firmenname, Domain, Antwortformat (JSON-Schema) und
 **Zertifikate & Geheimnisse → Neuer geheimer Clientschlüssel**. Den **Wert** (nicht die Geheimnis-ID) sofort kopieren; er wird nur einmal angezeigt. Das ist `AZURE_CLIENT_SECRET`. Notiere dir das Ablaufdatum: Danach muss ein neuer Schlüssel erzeugt und in Coolify ausgetauscht werden.
 
 ## 3. Zugriff auf das Foundry-Projekt geben
-Im [Azure-Portal](https://portal.azure.com) bei der Foundry-Ressource bzw. dem Projekt: **Zugriffssteuerung (IAM) → Rollenzuweisung hinzufügen**, Rolle **Azure AI User**, zugewiesen an die App-Registrierung aus Schritt 1. Ohne diese Rolle gelingt die Anmeldung, der Aufruf des Agents scheitert aber mit 401/403.
+Im [Azure-Portal](https://portal.azure.com) bei der Foundry-Ressource bzw. dem Projekt: **Zugriffssteuerung (IAM) → Rollenzuweisung hinzufügen**, Rolle **Foundry User**, zugewiesen an die App-Registrierung aus Schritt 1 (im Dialog „Benutzer, Gruppe oder Dienstprinzipal“ wählen und per Client-ID suchen; dafür braucht dein Konto Besitzer- oder Benutzerzugriffsadministrator-Rechte). Ohne diese Rolle gelingt die Anmeldung, der Aufruf des Agents scheitert aber mit 401/403.
 
 ## 4. Umgebungsvariablen setzen
 | Variable | Wert |
@@ -70,4 +70,4 @@ Organisation öffnen → Karte **Anreicherung** → „Anreichern“. Nach ein b
 - Bei Microsoft bleibt nichts gespeichert (`store: false`), z. B. keine Responses oder Conversations im Portal.
 
 ## Lokal entwickeln
-Lokal brauchst du die `AZURE_*`-Werte nicht: Mit `az login` und deinem eigenen Konto funktioniert `DefaultAzureCredential`, wenn dein Konto die Rolle **Azure AI User** auf dem Projekt hat. `Properties/launchSettings.json` setzt dafür `AZURE_TOKEN_CREDENTIALS=AzureCliCredential`, damit nur die Azure-CLI-Anmeldung versucht wird; sonst probiert die Kette weitere Anmeldearten und der Aufruf kann sehr lange hängen. `Ai__ProjectEndpoint` und `Ai__AgentName` setzt du per `dotnet user-secrets` (Projekt `src/SoloCrm.Web`).
+Lokal brauchst du die `AZURE_*`-Werte nicht: Mit `az login` und deinem eigenen Konto funktioniert `DefaultAzureCredential`, wenn dein Konto die Rolle **Foundry User** auf dem Projekt hat. `Properties/launchSettings.json` setzt dafür `AZURE_TOKEN_CREDENTIALS=AzureCliCredential`, damit nur die Azure-CLI-Anmeldung versucht wird; sonst probiert die Kette weitere Anmeldearten und der Aufruf kann sehr lange hängen. `Ai__ProjectEndpoint` und `Ai__AgentName` setzt du per `dotnet user-secrets` (Projekt `src/SoloCrm.Web`).

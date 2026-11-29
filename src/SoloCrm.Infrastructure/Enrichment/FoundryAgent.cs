@@ -81,7 +81,7 @@ internal sealed class FoundryAgent(ProjectResponsesClient client) : IFoundryAgen
     private static EnrichmentProviderException Failure(int status, Exception inner) => status switch
     {
         401 or 403 => new EnrichmentProviderException(
-            "Der Zugriff auf den Agent wurde abgelehnt. Bitte die Rolle „Azure AI User“ auf dem Foundry-Projekt prüfen.", innerException: inner),
+            "Der Zugriff auf den Agent wurde abgelehnt. Bitte die Rolle „Foundry User“ auf dem Foundry-Projekt prüfen.", innerException: inner),
         404 => new EnrichmentProviderException("Der Agent wurde nicht gefunden. Bitte Ai__ProjectEndpoint und Ai__AgentName prüfen.", innerException: inner),
         408 or 429 or >= 500 => new EnrichmentProviderException(
             "Der Agent ist gerade nicht verfügbar oder überlastet.", isTransient: true, inner),
