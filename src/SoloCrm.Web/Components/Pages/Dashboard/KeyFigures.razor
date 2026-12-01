@@ -50,7 +50,7 @@ else
                 @if (_dashboard.WinRate.DeclinedByMe > 0)
                 {
                     <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                        @_dashboard.WinRate.DeclinedByMe selbst abgesagt (nicht gezählt)
+                        @_dashboard.WinRate.DeclinedByMe von mir abgelehnt (nicht gezählt)
                     </MudText>
                 }
             </MudPaper>
@@ -91,6 +91,10 @@ else
                     @Plural(_dashboard.Mrr.RetainerCount, "laufender Retainer", "laufende Retainer")
                 </MudText>
             </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" md="6">
+            <LostReasonChart Reasons="_dashboard.LostReasons" />
         </MudItem>
     </MudGrid>
 

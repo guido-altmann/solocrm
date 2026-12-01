@@ -37,6 +37,31 @@ public sealed class DashboardHandlerTests(PostgresFixture postgres) : HandlerTes
         dashboard.Pipeline.Should().BeEquivalentTo(new GetDashboard.PipelineValue(
             [new GetDashboard.MoneyTotal("CHF", 5_000m), new GetDashboard.MoneyTotal("EUR", 16_000m)], OpenCount: 3, WithoutValueCount: 1));
         dashboard.Mrr.Should().BeEquivalentTo(new GetDashboard.RecurringRevenue([new GetDashboard.MoneyTotal("EUR", 2_500m)], RetainerCount: 1));
+        dashboard.LostReasons.Should().Equal(
+            new GetDashboard.LostReasonCount(LostReason.Price, 1),
+            new GetDashboard.LostReasonCount(LostReason.DeclinedByMe, 1));
+    }
+
+    [Fact]
+    public async Task GetDashboard_LostRequests_GroupsByReasonMostFrequentFirst()
+    {
+        await LoseAsync(new CreateOpportunity.Command("Old"), LostReason.Price);
+        Time.Advance(TimeSpan.FromDays(120));
+        await LoseAsync(new CreateOpportunity.Command("A"), LostReason.Timing);
+        await LoseAsync(new CreateOpportunity.Command("B"), LostReason.NoResponse);
+        await LoseAsync(new CreateOpportunity.Command("C"), LostReason.NoResponse);
+        await WinAsync(new CreateOpportunity.Command("Won"));
+
+        var recent = (await QueryAsync<GetDashboard.Query, GetDashboard.Result>(new GetDashboard.Query(GetDashboard.Period.Last3Months))).Value;
+        var all = (await QueryAsync<GetDashboard.Query, GetDashboard.Result>(new GetDashboard.Query(GetDashboard.Period.All))).Value;
+
+        recent.LostReasons.Should().Equal(
+            new GetDashboard.LostReasonCount(LostReason.NoResponse, 2),
+            new GetDashboard.LostReasonCount(LostReason.Timing, 1));
+        all.LostReasons.Should().Equal(
+            new GetDashboard.LostReasonCount(LostReason.NoResponse, 2),
+            new GetDashboard.LostReasonCount(LostReason.Price, 1),
+            new GetDashboard.LostReasonCount(LostReason.Timing, 1));
     }
 
     [Fact]
@@ -68,6 +93,7 @@ public sealed class DashboardHandlerTests(PostgresFixture postgres) : HandlerTes
         dashboard.WonHourlyRates.Should().BeEmpty();
         dashboard.Pipeline.Should().BeEquivalentTo(new GetDashboard.PipelineValue([], 0, 0));
         dashboard.Mrr.Totals.Should().BeEmpty();
+        dashboard.LostReasons.Should().BeEmpty();
     }
 
     [Fact]

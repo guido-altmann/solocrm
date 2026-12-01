@@ -1,0 +1,40 @@
+.lost-reasons {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr) auto;
+    column-gap: 12px;
+    row-gap: 10px;
+    align-items: center;
+}
+
+.lost-reason {
+    display: contents;
+}
+
+.lost-reason-label,
+.lost-reason-value {
+    font-size: 0.875rem;
+    color: var(--mud-palette-text-primary);
+}
+
+.lost-reason-value {
+    font-variant-numeric: tabular-nums;
+    color: var(--mud-palette-text-secondary);
+    white-space: nowrap;
+}
+
+.lost-reason-track {
+    display: block;
+    height: 12px;
+}
+
+/* Bar anchored at the baseline (left), rounded only at the data end. */
+.lost-reason-bar {
+    display: block;
+    height: 100%;
+    min-width: 4px;
+    background: var(--mud-palette-primary);
+    border-radius: 0 4px 4px 0;
+}

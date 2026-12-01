@@ -44,6 +44,12 @@ public static class GetDashboard
     /// <summary>Monthly amounts of the won retainers running today.</summary>
     public sealed record RecurringRevenue(IReadOnlyList<MoneyTotal> Totals, int RetainerCount);
 
+    /// <summary>
+    /// Number of requests lost in the period (by <c>ClosedAt</c>) with this reason, including those I declined myself;
+    /// <see cref="Reason"/> is <c>null</c> for requests without a reason (e.g. imported).
+    /// </summary>
+    public sealed record LostReasonCount(LostReason? Reason, int Count);
+
     public sealed record Result(
         Period Period,
         DateOnly? From,
@@ -51,7 +57,8 @@ public static class GetDashboard
         IReadOnlyList<RateAverage> WonHourlyRates,
         IReadOnlyList<RateAverage> AllHourlyRates,
         PipelineValue Pipeline,
-        RecurringRevenue Mrr);
+        RecurringRevenue Mrr,
+        IReadOnlyList<LostReasonCount> LostReasons);
 
     public sealed class Validator : AbstractValidator<Query>
     {
@@ -95,15 +102,19 @@ public static class GetDashboard
                 .ToListAsync(cancellationToken);
 
             var inPeriod = opportunities.Where(o => from is null || o.ReceivedOn >= from).ToList();
+            var closedInPeriod = opportunities
+                .Where(o => o.ClosedAt is { } closedAt && (from is null || closedAt >= clock.StartOfDayUtc(from.Value)))
+                .ToList();
 
             return new Result(
                 query.Period,
                 from,
-                WinRateOf(opportunities, from),
+                WinRateOf(closedInPeriod),
                 Averages(inPeriod.Where(o => o.Status == StageStatus.Won), valuation),
                 Averages(inPeriod, valuation),
                 PipelineOf(opportunities.Where(o => o.Status == StageStatus.Open).ToList(), valuation),
-                MrrOf(opportunities.Where(o => o.Status == StageStatus.Won), today));
+                MrrOf(opportunities.Where(o => o.Status == StageStatus.Won), today),
+                LostReasonsOf(closedInPeriod));
         }
 
         private static DateOnly? StartOf(Period period, DateOnly today) => period switch
@@ -114,17 +125,21 @@ public static class GetDashboard
             _ => null,
         };
 
-        private WinRate WinRateOf(IEnumerable<Row> opportunities, DateOnly? from)
-        {
-            var closed = opportunities
-                .Where(o => o.ClosedAt is { } closedAt && (from is null || closedAt >= clock.StartOfDayUtc(from.Value)))
-                .ToList();
+        private static WinRate WinRateOf(List<Row> closed) => new(
+            closed.Count(o => o.Status == StageStatus.Won),
+            closed.Count(o => o.Status == StageStatus.Lost && o.LostReason != LostReason.DeclinedByMe),
+            closed.Count(o => o.Status == StageStatus.Lost && o.LostReason == LostReason.DeclinedByMe));
 
-            return new WinRate(
-                closed.Count(o => o.Status == StageStatus.Won),
-                closed.Count(o => o.Status == StageStatus.Lost && o.LostReason != LostReason.DeclinedByMe),
-                closed.Count(o => o.Status == StageStatus.Lost && o.LostReason == LostReason.DeclinedByMe));
-        }
+        // Most frequent reason first; ties in the order of the enum, requests without reason last.
+        private static List<LostReasonCount> LostReasonsOf(List<Row> closed) =>
+            closed
+                .Where(o => o.Status == StageStatus.Lost)
+                .GroupBy(o => o.LostReason)
+                .Select(g => new LostReasonCount(g.Key, g.Count()))
+                .OrderByDescending(c => c.Count)
+                .ThenBy(c => c.Reason is null)
+                .ThenBy(c => c.Reason)
+                .ToList();
 
         private static List<RateAverage> Averages(IEnumerable<Row> opportunities, ValuationSettings valuation) =>
             opportunities
