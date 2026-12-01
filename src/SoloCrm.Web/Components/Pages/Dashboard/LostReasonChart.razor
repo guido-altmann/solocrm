@@ -10,7 +10,7 @@
     else
     {
         <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">@(_total == 1 ? "1 verlorene Anfrage" : $"{_total} verlorene Anfragen")</MudText>
-        <ul class="lost-reasons">
+        <ul class="lost-reasons" role="list">
             @foreach (var item in Reasons)
             {
                 <li class="lost-reason" title="@($"{LabelOf(item.Reason)}: {item.Count} ({Share(item.Count)})")" data-test="lost-reason">

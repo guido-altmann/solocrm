@@ -5,6 +5,7 @@
 @using SoloCrm.Domain.Opportunities
 @inject IQueryHandler<GetDashboard.Query, GetDashboard.Result> DashboardHandler
 @inject ISnackbar Snackbar
+@implements IDisposable
 
 <PageTitle>Kennzahlen · SoloCRM</PageTitle>
 
@@ -26,7 +27,11 @@
     </div>
 </MudStack>
 
-@if (_dashboard is null)
+@if (_dashboard is null && _failed)
+{
+    <MudAlert Severity="Severity.Error" data-test="load-failed">Die Kennzahlen konnten nicht geladen werden.</MudAlert>
+}
+else if (_dashboard is null)
 {
     <MudProgressLinear Indeterminate="true" />
 }
@@ -112,26 +117,52 @@ else
 
     private GetDashboard.Period _period = GetDashboard.Period.Last12Months;
     private GetDashboard.Result? _dashboard;
+    private bool _failed;
+    private CancellationTokenSource? _loading;
 
-    protected override Task OnInitializedAsync() => LoadAsync();
+    protected override Task OnInitializedAsync() => LoadAsync(_period);
 
-    private async Task OnPeriodChangedAsync(GetDashboard.Period period)
+    private Task OnPeriodChangedAsync(GetDashboard.Period period) => LoadAsync(period);
+
+    // Only the latest request may update the page: a newer period selection cancels the running load, and the
+    // selected period changes only together with its figures (on failure the select falls back to the shown period).
+    private async Task LoadAsync(GetDashboard.Period period)
     {
-        _period = period;
-        await LoadAsync();
-    }
+        var loading = new CancellationTokenSource();
+        var previous = Interlocked.Exchange(ref _loading, loading);
+        previous?.Cancel();
 
-    private async Task LoadAsync()
-    {
-        var result = await DashboardHandler.Handle(new GetDashboard.Query(_period), CancellationToken.None);
-        if (result.IsFailure)
+        try
         {
-            Snackbar.Add(result.Error.Message, Severity.Error);
-            return;
-        }
+            var result = await DashboardHandler.Handle(new GetDashboard.Query(period), loading.Token);
+            if (loading.IsCancellationRequested)
+            {
+                return;
+            }
 
-        _dashboard = result.Value;
+            if (result.IsFailure)
+            {
+                _failed = true;
+                Snackbar.Add(result.Error.Message, Severity.Error);
+                return;
+            }
+
+            _period = period;
+            _dashboard = result.Value;
+            _failed = false;
+        }
+        catch (OperationCanceledException) when (loading.IsCancellationRequested)
+        {
+            // Superseded by a newer selection or the page was left.
+        }
+        finally
+        {
+            Interlocked.CompareExchange(ref _loading, null, loading);
+            loading.Dispose();
+        }
     }
+
+    public void Dispose() => _loading?.Cancel();
 
     private string PeriodHint => _dashboard?.From is { } from ? $"seit {Formats.Date(from)}" : "gesamter Zeitraum";
 
@@ -144,7 +175,7 @@ else
     };
 
     private static string Percent(decimal? rate) =>
-        rate is { } value ? $"{decimal.Round(value * 100, 0).ToString("0", German)} %" : Empty;
+        rate is { } value ? $"{decimal.Round(value * 100, 0, MidpointRounding.AwayFromZero).ToString("0", German)} %" : Empty;
 
     // One line per currency, so amounts never wrap in the middle.
     private static IReadOnlyList<string> Rates(IReadOnlyList<GetDashboard.RateAverage> averages) =>
@@ -161,7 +192,7 @@ else
     private static IReadOnlyList<string> Totals(IReadOnlyList<GetDashboard.MoneyTotal> totals, string suffix = "") =>
         totals.Count == 0
             ? [Empty]
-            : totals.Select(t => Currency.Format(decimal.Round(t.Amount, 0), t.Currency) + suffix).ToList();
+            : totals.Select(t => Currency.Format(decimal.Round(t.Amount, 0, MidpointRounding.AwayFromZero), t.Currency) + suffix).ToList();
 
     private static string Plural(int count, string singular, string plural) => $"{count} {(count == 1 ? singular : plural)}";
 }

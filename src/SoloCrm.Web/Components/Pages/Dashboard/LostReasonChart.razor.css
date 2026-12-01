@@ -9,8 +9,12 @@
     align-items: center;
 }
 
+/* Subgrid instead of display: contents, which drops the list item semantics in some browsers (Safari). */
 .lost-reason {
-    display: contents;
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
 }
 
 .lost-reason-label,

@@ -35,7 +35,7 @@ public static class GetDashboard
     public sealed record WinRate(int Won, int Lost, int DeclinedByMe)
     {
         /// <summary>Won / (won + lost) between 0 and 1; <c>null</c> without closed requests.</summary>
-        public decimal? Rate => Won + Lost == 0 ? null : decimal.Round((decimal)Won / (Won + Lost), 4);
+        public decimal? Rate => Won + Lost == 0 ? null : decimal.Round((decimal)Won / (Won + Lost), 4, MidpointRounding.AwayFromZero);
     }
 
     /// <summary>Sum of <c>EstimatedValue</c> of the open requests; <see cref="WithoutValueCount"/> have no value (yet).</summary>
@@ -165,16 +165,22 @@ public static class GetDashboard
         {
             var running = won
                 .Where(o => o.Pricing is { Model: PricingModel.Retainer }
-                    && OpportunityValuation.IsRunning(o.StartDate, o.Duration, DateOnly.FromDateTime(clock.ToLocal(o.ClosedAt!.Value).DateTime), today))
+                    && WonOn(o) is { } wonOn
+                    && OpportunityValuation.IsRunning(o.StartDate, o.Duration, wonOn, today))
                 .ToList();
 
             return new RecurringRevenue(Totals(running.Select(o => (o.Pricing!.Currency, o.Pricing.Amount))), running.Count);
         }
 
+        // The won date is only needed without start date; a won row without ClosedAt (inconsistent data) then has no term.
+        private DateOnly? WonOn(Row row) => row.ClosedAt is { } closedAt
+            ? DateOnly.FromDateTime(clock.ToLocal(closedAt).DateTime)
+            : row.StartDate;
+
         private static List<MoneyTotal> Totals(IEnumerable<(string Currency, decimal Amount)> amounts) =>
             amounts
                 .GroupBy(a => a.Currency, StringComparer.Ordinal)
-                .Select(g => new MoneyTotal(g.Key, decimal.Round(g.Sum(a => a.Amount), 2)))
+                .Select(g => new MoneyTotal(g.Key, decimal.Round(g.Sum(a => a.Amount), 2, MidpointRounding.AwayFromZero)))
                 .OrderBy(t => t.Currency, StringComparer.Ordinal)
                 .ToList();
 

@@ -84,6 +84,51 @@ public sealed class KeyFiguresTests : BunitContext
         await _dashboard.Received(1).Handle(new GetDashboard.Query(GetDashboard.Period.Last3Months), Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task ChangePeriod_EarlierLoadFinishesLast_ShowsFiguresOfLatestSelection()
+    {
+        var slow = new TaskCompletionSource<Result<GetDashboard.Result>>();
+        _dashboard.Handle(new GetDashboard.Query(GetDashboard.Period.Last12Months), Arg.Any<CancellationToken>())
+            .Returns(Result<GetDashboard.Result>.Success(Empty(GetDashboard.Period.Last12Months, won: 0)));
+        _dashboard.Handle(new GetDashboard.Query(GetDashboard.Period.All), Arg.Any<CancellationToken>()).Returns(slow.Task);
+        _dashboard.Handle(new GetDashboard.Query(GetDashboard.Period.Last3Months), Arg.Any<CancellationToken>())
+            .Returns(Result<GetDashboard.Result>.Success(Empty(GetDashboard.Period.Last3Months, won: 3)));
+        var page = Render<KeyFigures>();
+        var select = page.FindComponent<MudSelect<GetDashboard.Period>>();
+
+        var all = page.InvokeAsync(() => select.Instance.ValueChanged.InvokeAsync(GetDashboard.Period.All));
+        await page.InvokeAsync(() => select.Instance.ValueChanged.InvokeAsync(GetDashboard.Period.Last3Months));
+        slow.SetResult(Result<GetDashboard.Result>.Success(Empty(GetDashboard.Period.All, won: 9)));
+        await all;
+
+        page.Find("[data-figure=win-rate]").TextContent.Should().Contain("3 gewonnen");
+    }
+
+    [Fact]
+    public void Render_LoadFails_ShowsErrorInsteadOfProgress()
+    {
+        _dashboard.Handle(Arg.Any<GetDashboard.Query>(), Arg.Any<CancellationToken>())
+            .Returns(Result<GetDashboard.Result>.Failure(Error.Failure("dashboard.failed", "Fehler")));
+
+        var page = Render<KeyFigures>();
+
+        page.Find("[data-test=load-failed]").TextContent.Should().Contain("nicht geladen werden");
+        page.FindAll(".mud-progress-linear").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Render_WinRateAtMidpoint_RoundsHalfUp()
+    {
+        Returns(Empty(GetDashboard.Period.Last12Months, won: 1) with { WinRate = new GetDashboard.WinRate(1, 7, 0) });
+
+        var page = Render<KeyFigures>();
+
+        page.Find("[data-figure=win-rate]").TextContent.Should().Contain("13 %");
+    }
+
+    private static GetDashboard.Result Empty(GetDashboard.Period period, int won) => new(period, null,
+        new GetDashboard.WinRate(won, 0, 0), [], [], new GetDashboard.PipelineValue([], 0, 0), new GetDashboard.RecurringRevenue([], 0), []);
+
     private void Returns(GetDashboard.Result result) =>
         _dashboard.Handle(Arg.Any<GetDashboard.Query>(), Arg.Any<CancellationToken>()).Returns(Result<GetDashboard.Result>.Success(result));
 }
