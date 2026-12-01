@@ -1,0 +1,176 @@
+using FluentValidation;
+using Microsoft.EntityFrameworkCore;
+using SoloCrm.Application.Abstractions;
+using SoloCrm.Domain.Opportunities;
+
+namespace SoloCrm.Application.Features.Dashboard;
+
+/// <summary>
+/// Key figures of the „Kennzahlen“ screen (SOL-10, SPEC 3.3 S7): win rate, average hourly rate (won and all requests,
+/// daily rates normalized via <c>HoursPerDay</c>), pipeline value and MRR of running retainers. Win rate and average
+/// rate refer to the selected period, pipeline value and MRR to today. Archived requests are not counted. Amounts are
+/// grouped by currency (no conversion), like the pipeline board.
+/// </summary>
+public static class GetDashboard
+{
+    public enum Period
+    {
+        Last3Months,
+        Last6Months,
+        Last12Months,
+        All,
+    }
+
+    public sealed record Query(Period Period = Period.Last12Months);
+
+    public sealed record MoneyTotal(string Currency, decimal Amount);
+
+    /// <summary>Average of <see cref="Count"/> hourly or daily rates in one currency, normalized to an hourly rate.</summary>
+    public sealed record RateAverage(string Currency, decimal HourlyRate, int Count);
+
+    /// <summary>
+    /// Requests won and lost in the period (by <c>ClosedAt</c>). Requests I declined myself
+    /// (<see cref="LostReason.DeclinedByMe"/>) are shown separately and do not count as lost.
+    /// </summary>
+    public sealed record WinRate(int Won, int Lost, int DeclinedByMe)
+    {
+        /// <summary>Won / (won + lost) between 0 and 1; <c>null</c> without closed requests.</summary>
+        public decimal? Rate => Won + Lost == 0 ? null : decimal.Round((decimal)Won / (Won + Lost), 4);
+    }
+
+    /// <summary>Sum of <c>EstimatedValue</c> of the open requests; <see cref="WithoutValueCount"/> have no value (yet).</summary>
+    public sealed record PipelineValue(IReadOnlyList<MoneyTotal> Totals, int OpenCount, int WithoutValueCount);
+
+    /// <summary>Monthly amounts of the won retainers running today.</summary>
+    public sealed record RecurringRevenue(IReadOnlyList<MoneyTotal> Totals, int RetainerCount);
+
+    public sealed record Result(
+        Period Period,
+        DateOnly? From,
+        WinRate WinRate,
+        IReadOnlyList<RateAverage> WonHourlyRates,
+        IReadOnlyList<RateAverage> AllHourlyRates,
+        PipelineValue Pipeline,
+        RecurringRevenue Mrr);
+
+    public sealed class Validator : AbstractValidator<Query>
+    {
+        public Validator()
+        {
+            RuleFor(q => q.Period).IsInEnum().WithMessage("Unbekannter Zeitraum.");
+        }
+    }
+
+    public sealed class Handler(ICrmDbContextFactory dbFactory, IAppSettings settings, AppClock clock, IValidator<Query> validator)
+        : IQueryHandler<Query, Result>
+    {
+        public async Task<Result<Result>> Handle(Query query, CancellationToken cancellationToken)
+        {
+            var validation = await validator.ValidateAsync(query, cancellationToken);
+            if (!validation.IsValid)
+            {
+                return validation.ToValidationError();
+            }
+
+            var valuation = await settings.GetValuationSettingsAsync(cancellationToken);
+            var today = clock.Today;
+            var from = StartOf(query.Period, today);
+
+            await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+
+            // A single user's requests: loading the few relevant columns and aggregating in memory keeps the
+            // valuation in the domain (OpportunityValuation) instead of duplicating it in SQL.
+            var opportunities = await db.Opportunities
+                .AsNoTracking()
+                .Where(o => !o.IsArchived)
+                .Select(o => new Row(
+                    o.Stage!.Status,
+                    o.Pricing,
+                    o.Duration,
+                    o.Utilization,
+                    o.StartDate,
+                    o.ReceivedOn,
+                    o.ClosedAt,
+                    o.LostReason))
+                .ToListAsync(cancellationToken);
+
+            var inPeriod = opportunities.Where(o => from is null || o.ReceivedOn >= from).ToList();
+
+            return new Result(
+                query.Period,
+                from,
+                WinRateOf(opportunities, from),
+                Averages(inPeriod.Where(o => o.Status == StageStatus.Won), valuation),
+                Averages(inPeriod, valuation),
+                PipelineOf(opportunities.Where(o => o.Status == StageStatus.Open).ToList(), valuation),
+                MrrOf(opportunities.Where(o => o.Status == StageStatus.Won), today));
+        }
+
+        private static DateOnly? StartOf(Period period, DateOnly today) => period switch
+        {
+            Period.Last3Months => today.AddMonths(-3),
+            Period.Last6Months => today.AddMonths(-6),
+            Period.Last12Months => today.AddMonths(-12),
+            _ => null,
+        };
+
+        private WinRate WinRateOf(IEnumerable<Row> opportunities, DateOnly? from)
+        {
+            var closed = opportunities
+                .Where(o => o.ClosedAt is { } closedAt && (from is null || closedAt >= clock.StartOfDayUtc(from.Value)))
+                .ToList();
+
+            return new WinRate(
+                closed.Count(o => o.Status == StageStatus.Won),
+                closed.Count(o => o.Status == StageStatus.Lost && o.LostReason != LostReason.DeclinedByMe),
+                closed.Count(o => o.Status == StageStatus.Lost && o.LostReason == LostReason.DeclinedByMe));
+        }
+
+        private static List<RateAverage> Averages(IEnumerable<Row> opportunities, ValuationSettings valuation) =>
+            opportunities
+                .Select(o => (o.Pricing?.Currency, Rate: OpportunityValuation.HourlyRate(o.Pricing, valuation)))
+                .Where(r => r.Rate is not null)
+                .GroupBy(r => r.Currency!, StringComparer.Ordinal)
+                .Select(g => new RateAverage(g.Key, decimal.Round(g.Average(r => r.Rate!.Value), 2), g.Count()))
+                .OrderByDescending(a => a.Count)
+                .ThenBy(a => a.Currency, StringComparer.Ordinal)
+                .ToList();
+
+        private static PipelineValue PipelineOf(List<Row> open, ValuationSettings valuation)
+        {
+            var values = open
+                .Select(o => (o.Pricing?.Currency, Value: OpportunityValuation.EstimatedValue(o.Pricing, o.Duration, o.Utilization, valuation)))
+                .ToList();
+
+            var totals = Totals(values.Where(v => v.Value is not null).Select(v => (v.Currency!, v.Value!.Value)));
+            return new PipelineValue(totals, open.Count, values.Count(v => v.Value is null));
+        }
+
+        private RecurringRevenue MrrOf(IEnumerable<Row> won, DateOnly today)
+        {
+            var running = won
+                .Where(o => o.Pricing is { Model: PricingModel.Retainer }
+                    && OpportunityValuation.IsRunning(o.StartDate, o.Duration, DateOnly.FromDateTime(clock.ToLocal(o.ClosedAt!.Value).DateTime), today))
+                .ToList();
+
+            return new RecurringRevenue(Totals(running.Select(o => (o.Pricing!.Currency, o.Pricing.Amount))), running.Count);
+        }
+
+        private static List<MoneyTotal> Totals(IEnumerable<(string Currency, decimal Amount)> amounts) =>
+            amounts
+                .GroupBy(a => a.Currency, StringComparer.Ordinal)
+                .Select(g => new MoneyTotal(g.Key, decimal.Round(g.Sum(a => a.Amount), 2)))
+                .OrderBy(t => t.Currency, StringComparer.Ordinal)
+                .ToList();
+
+        private sealed record Row(
+            StageStatus Status,
+            Pricing? Pricing,
+            Duration? Duration,
+            int? Utilization,
+            DateOnly? StartDate,
+            DateOnly ReceivedOn,
+            DateTimeOffset? ClosedAt,
+            LostReason? LostReason);
+    }
+}
