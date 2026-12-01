@@ -1,0 +1,49 @@
+@using SoloCrm.Application.Features.Dashboard
+
+@* Lost requests by reason (SOL-10): horizontal bars, most frequent first, count and share as direct labels. *@
+<MudPaper Outlined="true" Class="pa-4 key-figure" data-figure="lost-reasons">
+    <MudText Typo="Typo.subtitle2" Class="mud-text-secondary">Verlorene Anfragen nach Absagegrund</MudText>
+    @if (_total == 0)
+    {
+        <MudText Typo="Typo.body2" Class="mud-text-secondary py-1">Keine verlorenen Anfragen im Zeitraum.</MudText>
+    }
+    else
+    {
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">@(_total == 1 ? "1 verlorene Anfrage" : $"{_total} verlorene Anfragen")</MudText>
+        <ul class="lost-reasons" role="list">
+            @foreach (var item in Reasons)
+            {
+                <li class="lost-reason" title="@($"{LabelOf(item.Reason)}: {item.Count} ({Share(item.Count)})")" data-test="lost-reason">
+                    <span class="lost-reason-label">@LabelOf(item.Reason)</span>
+                    <span class="lost-reason-track" aria-hidden="true">
+                        <span class="lost-reason-bar" style="width: @Width(item.Count)"></span>
+                    </span>
+                    <span class="lost-reason-value">@item.Count · @Share(item.Count)</span>
+                </li>
+            }
+        </ul>
+    }
+</MudPaper>
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<GetDashboard.LostReasonCount> Reasons { get; set; } = [];
+
+    private int _total;
+    private int _max;
+
+    protected override void OnParametersSet()
+    {
+        _total = Reasons.Sum(r => r.Count);
+        _max = Reasons.Count == 0 ? 0 : Reasons.Max(r => r.Count);
+    }
+
+    private static string LabelOf(SoloCrm.Domain.Opportunities.LostReason? reason) =>
+        reason is { } value ? Labels.For(value) : "Ohne Angabe";
+
+    private string Share(int count) => $"{decimal.Round(100m * count / _total, 0, MidpointRounding.AwayFromZero)} %";
+
+    // Relative to the most frequent reason, so the longest bar fills the track.
+    private string Width(int count) =>
+        $"{(100m * count / _max).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}%";
+}

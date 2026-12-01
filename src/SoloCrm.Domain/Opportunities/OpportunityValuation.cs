@@ -42,4 +42,36 @@ public static class OpportunityValuation
     /// <summary>Monthly recurring revenue: the monthly amount of a retainer, otherwise <c>null</c>.</summary>
     public static decimal? MonthlyRecurringValue(Pricing? pricing) =>
         pricing is { Model: PricingModel.Retainer } ? pricing.Amount : null;
+
+    /// <summary>
+    /// Rate normalized to an hourly rate (dashboard, SOL-10): hourly rate as given, daily rate divided by
+    /// <see cref="ValuationSettings.HoursPerDay"/>; fixed price, retainer and no pricing → <c>null</c>.
+    /// </summary>
+    public static decimal? HourlyRate(Pricing? pricing, ValuationSettings settings)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        return pricing?.Model switch
+        {
+            PricingModel.Hourly => pricing.Amount,
+            PricingModel.Daily => pricing.Amount / settings.HoursPerDay,
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// Whether a won retainer is running on <paramref name="today"/> and therefore counts towards the MRR (SOL-10).
+    /// It runs from the start date (without one: from the day it was won) for <see cref="Duration.ToMonths"/> months,
+    /// end exclusive; without duration it is open-ended.
+    /// </summary>
+    public static bool IsRunning(DateOnly? startDate, Duration? duration, DateOnly wonOn, DateOnly today)
+    {
+        var start = startDate ?? wonOn;
+        if (today < start)
+        {
+            return false;
+        }
+
+        return duration is null || today < start.AddMonths(duration.ToMonths());
+    }
 }

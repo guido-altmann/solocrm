@@ -98,4 +98,55 @@ public sealed class OpportunityValuationTests
     {
         OpportunityValuation.MonthlyRecurringValue(null).Should().BeNull();
     }
+
+    [Theory]
+    [InlineData(PricingModel.Hourly, 95, "8", 95)]
+    [InlineData(PricingModel.Daily, 760, "8", 95)]
+    [InlineData(PricingModel.Daily, 750, "7.5", 100)]
+    [InlineData(PricingModel.FixedPrice, 8_000, "8", null)]
+    [InlineData(PricingModel.Retainer, 2_500, "8", null)]
+    public void HourlyRate_Model_NormalizesToHourlyRate(PricingModel model, int amount, string hoursPerDay, int? expected)
+    {
+        var settings = new ValuationSettings(decimal.Parse(hoursPerDay, System.Globalization.CultureInfo.InvariantCulture), 12);
+
+        OpportunityValuation.HourlyRate(Pricing.Create(model, amount), settings).Should().Be(expected);
+    }
+
+    [Fact]
+    public void HourlyRate_NoPricing_ReturnsNull()
+    {
+        OpportunityValuation.HourlyRate(null, Settings).Should().BeNull();
+    }
+
+    public static TheoryData<string?, int?, DurationUnit?, string, string, bool> RunningCases => new()
+    {
+        // start date, duration, won on, today → running
+        { "2026-10-01", 3, DurationUnit.Months, "2026-09-15", "2026-10-01", true },
+        { "2026-10-01", 3, DurationUnit.Months, "2026-09-15", "2026-12-31", true },
+        { "2026-10-01", 3, DurationUnit.Months, "2026-09-15", "2027-01-01", false },
+        { "2026-10-01", 3, DurationUnit.Months, "2026-09-15", "2026-09-30", false },
+        { "2026-10-01", null, null, "2026-09-15", "2030-01-01", true },
+        { null, 1, DurationUnit.Months, "2026-09-15", "2026-09-15", true },
+        { null, 1, DurationUnit.Months, "2026-09-15", "2026-10-15", false },
+        { null, null, null, "2026-09-15", "2026-09-14", false },
+        // days and weeks are rounded up to whole months like in EstimatedValue
+        { "2026-10-01", 21, DurationUnit.Days, "2026-09-15", "2026-11-30", true },
+        { "2026-10-01", 4, DurationUnit.Weeks, "2026-09-15", "2026-11-01", false },
+    };
+
+    [Theory]
+    [MemberData(nameof(RunningCases))]
+    public void IsRunning_StartDurationAndToday_MatchesTerm(
+        string? startDate, int? durationValue, DurationUnit? durationUnit, string wonOn, string today, bool expected)
+    {
+        var duration = durationValue is { } value ? Duration.Create(value, durationUnit!.Value) : null;
+
+        var result = OpportunityValuation.IsRunning(
+            startDate is null ? null : DateOnly.Parse(startDate, System.Globalization.CultureInfo.InvariantCulture),
+            duration,
+            DateOnly.Parse(wonOn, System.Globalization.CultureInfo.InvariantCulture),
+            DateOnly.Parse(today, System.Globalization.CultureInfo.InvariantCulture));
+
+        result.Should().Be(expected);
+    }
 }

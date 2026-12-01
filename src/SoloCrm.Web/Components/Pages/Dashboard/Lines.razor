@@ -1,0 +1,10 @@
+@* The large value of a key figure: one line per currency. *@
+@foreach (var value in Values)
+{
+    <MudText Typo="Typo.h4" data-test="value">@value</MudText>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public IReadOnlyList<string> Values { get; set; } = [];
+}
