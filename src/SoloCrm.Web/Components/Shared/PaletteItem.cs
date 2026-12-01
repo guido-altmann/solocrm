@@ -39,6 +39,7 @@ public sealed record PaletteItem(
         new(PaletteGroup.Actions, "Neue Aufgabe", null, Icons.Material.Filled.AddTask, Action: PaletteAction.NewTask),
         new(PaletteGroup.Actions, "Gehe zu Heute", "G H", Icons.Material.Filled.Today, Href: "/"),
         new(PaletteGroup.Actions, "Gehe zu Pipeline", "G P", Icons.Material.Filled.ViewKanban, Href: "/pipeline"),
+        new(PaletteGroup.Actions, "Gehe zu Kennzahlen", null, Icons.Material.Filled.Insights, Href: "/dashboard"),
         new(PaletteGroup.Actions, "Gehe zu Kontakte", "G K", Icons.Material.Filled.Person, Href: "/contacts"),
         new(PaletteGroup.Actions, "Gehe zu Organisationen", "G O", Icons.Material.Filled.Business, Href: "/organizations"),
         new(PaletteGroup.Actions, "Gehe zu Einstellungen", null, Icons.Material.Filled.Settings, Href: "/settings"),

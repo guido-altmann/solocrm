@@ -131,7 +131,7 @@ public static class GetDashboard
                 .Select(o => (o.Pricing?.Currency, Rate: OpportunityValuation.HourlyRate(o.Pricing, valuation)))
                 .Where(r => r.Rate is not null)
                 .GroupBy(r => r.Currency!, StringComparer.Ordinal)
-                .Select(g => new RateAverage(g.Key, decimal.Round(g.Average(r => r.Rate!.Value), 2), g.Count()))
+                .Select(g => new RateAverage(g.Key, decimal.Round(g.Average(r => r.Rate!.Value), 2, MidpointRounding.AwayFromZero), g.Count()))
                 .OrderByDescending(a => a.Count)
                 .ThenBy(a => a.Currency, StringComparer.Ordinal)
                 .ToList();
