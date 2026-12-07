@@ -1,7 +1,8 @@
 name: Docker
 
-# Builds the image only for commits on main whose "Build & Test" run succeeded,
-# pushes it to GHCR and optionally triggers the Coolify deployment.
+# For commits on main whose "Build & Test" run succeeded: tags the commit with the next minor
+# version (GitVersion, ADR-015), builds the image, pushes it to GHCR and optionally triggers
+# the Coolify deployment.
 on:
   workflow_run:
     workflows: ["Build & Test"]
@@ -22,10 +23,46 @@ env:
   IMAGE_NAME: ghcr.io/guido-altmann/solocrm
 
 jobs:
-  image:
+  # Runs before the image job (same workflow) so the image is built from an already tagged
+  # commit and shows the exact version instead of an interim build like 1.27.0-3.
+  tag:
     if: >-
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0 # GitVersion needs the full history and tags
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+
+      # Idempotent: a re-run or manual dispatch on an already tagged commit creates no second tag.
+      - name: Tag commit with next version
+        run: |
+          existing=$(git tag --points-at HEAD)
+          if [ -n "$existing" ]; then
+            echo "HEAD is already tagged ($existing), skipping."
+            exit 0
+          fi
+          dotnet restore src/SoloCrm.Web/SoloCrm.Web.csproj
+          version=$(dotnet msbuild src/SoloCrm.Web/SoloCrm.Web.csproj -t:GetVersion -getProperty:GitVersion_MajorMinorPatch | tail -n 1)
+          if ! echo "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "Unexpected version '$version'" >&2; exit 1
+          fi
+          git tag "$version"
+          git push origin "refs/tags/$version"
+          echo "Tagged $(git rev-parse --short HEAD) as $version"
+
+  image:
+    needs: tag
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
