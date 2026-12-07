@@ -9,26 +9,29 @@ Schlankes, selbst gehostetes CRM für Freelancer und Einzelunternehmer: Kontakte
 
 ![Pipeline mit Drag & Drop, Preismodellen und Summen je Phase](docs/images/pipeline.png)
 
-## Funktionen (MVP)
-- **Kontakte und Organisationen** mit Typ (Endkunde, Vermittler, Partner), Anschrift, Tags, Archivierung und CSV-Import (Vorlagen für HubSpot-Exporte)
+## Funktionen
+- **Kontakte und Organisationen** mit Typ (Endkunde, Vermittler, Partner), Anschrift, Telefon, E-Mail, Tags, Archivierung und CSV-Import (Vorlagen für HubSpot-Exporte); beim Anlegen eines Kontakts lässt sich die Organisation aus der E-Mail-Domain erzeugen
 - **Projektanfragen** mit Preismodell (Stunden-/Tagessatz, Festpreis, Retainer), Laufzeit, live berechnetem Wert und Eingangsdatum für nachträglich erfasste Anfragen; **Pipeline** per Drag & Drop mit Summen je Phase
 - **Timeline** je Kontakt, Organisation und Anfrage: Notizen, Anrufe, Meetings, E-Mails, Bewerbungen, Aufgaben und lesbare Änderungen; Ansicht **Heute** mit fälligen Aufgaben und eingeschlafenen Anfragen
+- **Kennzahlen:** Dashboard mit Win-Rate, durchschnittlichem Stundensatz, Pipeline-Wert und MRR laufender Retainer sowie verlorenen Anfragen nach Absagegrund
+- **E-Mail-Logging:** Mails mit bekannten Kontakten oder Organisationen landen über Microsoft Graph (nur lesend) automatisch in der Timeline, Zitate und Signaturen werden entfernt
+- **Datenanreicherung:** Organisationen werden per Knopfdruck mit öffentlichen Daten ergänzt (Adresse, Rechtsform, Register, Geschäftsführung, Firmenprofil). Die Ergebnisse kommen als Vorschläge mit Quelle und werden feldweise übernommen oder verworfen
+- **Kalender und Nextcloud:** abonnierbarer ICS-Feed der Aufgaben, Synchronisation der Kontakte (CardDAV) und Aufgaben (CalDAV) mit Nextcloud, abgehakte Aufgaben kommen zurück
 - **Command Palette** (`Ctrl/Cmd + K`) mit tippfehlertoleranter Suche, Tastenkürzel, Inline-Bearbeitung
 - **Integration:** REST-API mit API-Keys, signierte Webhooks über eine transaktionale Outbox, Beispiel-Workflows für n8n
-- **Datenschutz:** DSGVO-Auskunft als JSON und endgültige Löschung mit anonymisiertem Änderungsprotokoll; Zwei-Faktor-Anmeldung per Authenticator-App und Passkeys
+- **Datenschutz und Sicherheit:** DSGVO-Auskunft als JSON (inklusive Herkunft angereicherter Daten) und endgültige Löschung mit anonymisiertem Änderungsprotokoll; Zwei-Faktor-Anmeldung per Authenticator-App und Passkeys, Kontosperre, Security-Header und Rate-Limits
 
 ## Stand
-- **Iteration 1 (Walking Skeleton):** Login (Single-User), CI auf GitHub Actions, Image in GHCR, Deployment auf Coolify mit HTTPS, persistenten Data-Protection-Keys und S3-Backups.
-- **Iteration 2 (Kerndomäne):** Organisationen (Endkunde, Vermittler, Partner) und Kontakte mit Firmenzuordnung, Filtern, Sortierung und Archivierung; Projektanfragen mit Preismodell (Stunden-/Tagessatz, Festpreis, Retainer), Laufzeit und live berechnetem Wert; Pipeline-Board mit Drag & Drop, Won/Lost inklusive Absagegrund; Phasen in den Einstellungen verwalten. Jede Änderung wird per EF-Interceptor auditiert, Domain Events landen transaktional in der Outbox.
-- **Iteration 3 (Timeline & Tasks):** Detailansichten für Kontakte, Organisationen und Anfragen mit einer chronologischen Timeline aus Activities (Notiz, Anruf, Meeting, E-Mail, Bewerbung; Markdown, rückdatierbar), Tasks und lesbaren Änderungen („Phase: Beworben → Im Gespräch“, „Preis: 95 €/h → 105 €/h“). Organisationen sehen auch die Einträge ihrer Kontakte und Anfragen („via …“). Follow-up-Tasks lassen sich per Checkbox erledigen, mit „Rückgängig“ für 5 Sekunden. Die Ansicht „Heute“ zeigt überfällige und heute fällige Aufgaben, eingeschlafene Anfragen und zuletzt Bearbeitetes. Preis-Defaults und der Schwellwert für „eingeschlafen“ sind in den Einstellungen pflegbar.
+Das **MVP (Iterationen 1–6)** ist abgeschlossen: Walking Skeleton mit Login, CI und Deployment auf Coolify, Kerndomäne mit Pipeline und Audit, Timeline und Aufgaben, Suche und Komfortfunktionen, Integration über REST-API, Webhooks und CSV-Import sowie DSGVO und Zwei-Faktor-Anmeldung. Details je Iteration: [docs/iterations/](docs/iterations/).
 
-- **Iteration 4 (Suche & Komfort):** Command Palette (`Ctrl/Cmd + K`) mit tippfehlertoleranter Suche über Kontakte (inkl. E-Mail und Firma), Organisationen und Anfragen – PostgreSQL-Volltext plus `pg_trgm`, „Schmitt“ findet „Schmidt“ – sowie Aktionen wie „Neuer Kontakt“ oder „Gehe zu Pipeline“. Dieselbe Suche steckt in Listen und Autocompletes. Tastenkürzel `G` + `H/P/K/O` und eine Übersicht per `?`. Stammdaten werden direkt in der Detailansicht bearbeitet (Enter/Blur speichert, Esc bricht ab, Fehler am Feld). Farbige Tags für Kontakte, Organisationen und Anfragen, inline anlegbar, filterbar und in den Einstellungen verwaltbar.
+Seitdem wird in Jira (Projekt `SOL`, Kanban) weitergearbeitet. Umgesetzt sind bisher:
+- **E-Mail-Logging** über Microsoft Graph, auch mit Zuordnung über die Adresse der Organisation ([ADR-013](docs/adr/0013-email-logging-microsoft-graph.md), [Einrichtung](docs/email-logging-einrichtung.md))
+- **Kalender-Feed und Nextcloud-Sync** für Aufgaben und Kontakte ([ADR-014](docs/adr/0014-nextcloud-sync-carddav-caldav.md))
+- **Datenanreicherung** von Organisationen über einen Foundry-Agenten, inklusive Organisation aus der E-Mail-Domain und Herkunftsnachweis in der DSGVO-Auskunft ([ADR-016](docs/adr/0016-datenanreicherung-in-der-app.md), [Einrichtung](docs/foundry-einrichtung.md))
+- **Dashboard „Kennzahlen“**
+- **Härtung** (Kontosperre, Passwortregeln, Cookies, Security-Header, Limits) und die Versionsanzeige im Drawer ([ADR-015](docs/adr/0015-versionierung-gitversion.md)); das Upgrade auf .NET 11
 
-- **Iteration 5 (Integration):** Domain Events gehen über die Outbox als signierte Webhooks raus (HMAC-SHA256 mit Zeitstempel, Retry mit Backoff bis zu sechsmal, Versandprotokoll in den Einstellungen). Den Hintergrunddienst können zwei Container gleichzeitig betreiben, ohne doppelt zuzustellen (`FOR UPDATE SKIP LOCKED`). Dazu kommt eine REST-API unter `/api/v1` mit API-Keys (nur gehasht gespeichert, 60 Anfragen pro Minute), Problem Details, JSON Merge Patch und OpenAPI/Scalar. Kontakte und Organisationen lassen sich per CSV importieren, mit Vorschau, Spalten-Mapping, Vorlagen für die HubSpot-Exporte, Dublettenprüfung und Bericht je Zeile; importierte Kontakte werden über die HubSpot-Firmen-ID mit ihrer Organisation verknüpft. Kontakte und Organisationen haben eine vollständige Anschrift mit Länderauswahl. Beispiel-Workflows für n8n: [docs/n8n-integration.md](docs/n8n-integration.md).
-
-- **Iteration 6 (DSGVO & Politur):** DSGVO-Auskunft je Kontakt als JSON-Download (auch per API) und endgültige Löschung nach Eingabe des Namens: Activities und Aufgaben werden mitgelöscht, Anfragen bleiben ohne Ansprechpartner, und im Änderungsprotokoll bleibt nur ein Nachweis ohne Feldwerte; ein Webhook `contact.deleted` meldet die Löschung weiter. Zwei-Faktor-Anmeldung mit QR-Code für die Authenticator-App, Wiederherstellungscodes und Passkeys; alle Kontoseiten auf Deutsch im Stil der App. Anfragen haben ein Eingangsdatum, damit nachträglich erfasste Anfragen richtig einsortiert werden. Dazu die Sicherung der Data-Protection-Keys und eine [Datenschutz-Doku](docs/datenschutz.md).
-
-Damit ist das MVP abgeschlossen. Ideen für danach (u. a. Datenanreicherung, Dashboard, Nextcloud-Synchronisation) stehen im [Backlog](docs/SPEC.md#8-iterationsplan).
+Offene Ideen (z. B. Anreicherung von Kontakten) stehen im [Backlog](https://guido-altmann-team.atlassian.net/browse/SOL) und in der [Spezifikation](docs/SPEC.md#8-iterationsplan).
 
 ![Endgültig löschen (DSGVO): der Dialog nennt die Folgen und verlangt den Namen des Kontakts](docs/images/contact-erasure.png)
 
@@ -53,7 +56,7 @@ Damit ist das MVP abgeschlossen. Ideen für danach (u. a. Datenanreicherung, Das
 </details>
 
 ## Quickstart (lokal)
-Voraussetzungen: .NET SDK 10 (siehe `global.json`), Docker.
+Voraussetzungen: .NET SDK 11 (siehe `global.json`), Docker.
 
 ```bash
 # 1. Postgres starten
