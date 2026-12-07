@@ -1,7 +1,9 @@
 using Microsoft.EntityFrameworkCore;
 using NSubstitute;
 using SoloCrm.Application.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using SoloCrm.Application.Features.Contacts;
+using SoloCrm.Application.Features.Enrichment;
 using SoloCrm.Domain.Contacts;
 
 namespace SoloCrm.Application.Tests.Features.Contacts;
@@ -20,7 +22,13 @@ public sealed class CreateContactHandlerTests
     {
         _db.Contacts.Returns(_contacts);
         _dbFactory.CreateDbContextAsync(Arg.Any<CancellationToken>()).Returns(_db);
-        _handler = new CreateContact.Handler(_dbFactory, new CreateContact.Validator());
+        _handler = new CreateContact.Handler(
+            _dbFactory,
+            new CreateContact.Validator(),
+            Substitute.For<IEnrichmentAvailability>(),
+            Substitute.For<IEnrichmentProvider>(),
+            new EnrichmentOptions(),
+            new AppClock(new FakeTimeProvider(), TimeZoneInfo.Utc));
     }
 
     [Fact]

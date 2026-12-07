@@ -10,7 +10,7 @@ using SoloCrm.Domain.Organizations;
 namespace SoloCrm.Application.Features.Enrichment;
 
 /// <summary>
-/// Applies one suggestion to the organization (ADR-016): address, phone and e-mail through the regular fields, legal
+/// Applies one suggestion to the organization (ADR-016): name, address, phone and e-mail through the regular fields, legal
 /// form, register, managing directors and VAT id as extra fields, the company profile as a note with the origin
 /// <see cref="ActivityOrigin.Enrichment"/>. The accepted suggestion remains as provenance (source, time, confidence).
 /// </summary>
@@ -110,6 +110,10 @@ public static class AcceptSuggestion
                     Update(organization, address: address.ToAddress());
                     return true;
 
+                case EnrichmentField.Name when value.Length <= Organization.NameMaxLength:
+                    Update(organization, name: value);
+                    return true;
+
                 case EnrichmentField.Phone when value.Length <= Organization.PhoneMaxLength:
                     Update(organization, phone: value);
                     return true;
@@ -130,9 +134,14 @@ public static class AcceptSuggestion
         }
 
         /// <summary>Uses the regular update with all other values unchanged.</summary>
-        private static void Update(Organization organization, Address? address = null, string? phone = null, string? email = null) =>
+        private static void Update(
+            Organization organization,
+            string? name = null,
+            Address? address = null,
+            string? phone = null,
+            string? email = null) =>
             organization.Update(
-                organization.Name,
+                name ?? organization.Name,
                 organization.Type,
                 organization.Website,
                 address ?? organization.Address,

@@ -137,11 +137,12 @@ internal static class ContactEndpoints
                 organizationId,
                 newOrganizationName,
                 request.Source,
-                new AddressData(request.Street, request.Street2, request.PostalCode, request.City, request.Region, request.CountryCode)),
+                new AddressData(request.Street, request.Street2, request.PostalCode, request.City, request.Region, request.CountryCode),
+                request.OrganizationFromEmailDomain),
             cancellationToken);
 
         return result.IsSuccess
-            ? await LoadAsync(result.Value.Id, getContact, getRecordTags, created: true, cancellationToken)
+            ? await LoadAsync(result.Value.Id, getContact, getRecordTags, created: true, cancellationToken, ToResponse(result.Value.DomainOrganization))
             : ApiResults.Problem(result.Error);
     }
 
@@ -190,7 +191,8 @@ internal static class ContactEndpoints
         IQueryHandler<GetContact.Query, GetContact.Result> getContact,
         IQueryHandler<GetRecordTags.Query, GetRecordTags.Result> getRecordTags,
         bool created,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        DomainOrganizationResponse? domainOrganization = null)
     {
         var contact = await getContact.Handle(new GetContact.Query(id), cancellationToken);
         if (contact.IsFailure)
@@ -203,8 +205,23 @@ internal static class ContactEndpoints
         var detail = new ContactDetail(
             c.Id, c.FirstName, c.LastName, c.Email, c.Phone, c.JobTitle, c.LinkedInUrl, c.OrganizationId, c.OrganizationName,
             c.Source, c.IsArchived, c.Address.Street, c.Address.Street2, c.Address.PostalCode, c.Address.City, c.Address.Region,
-            c.Address.CountryCode, tags.IsSuccess ? TagResponse.From(tags.Value.Items) : []);
+            c.Address.CountryCode, tags.IsSuccess ? TagResponse.From(tags.Value.Items) : [], domainOrganization);
 
         return created ? TypedResults.Created($"{ApiEndpoints.BasePath}/contacts/{id}", detail) : TypedResults.Ok(detail);
     }
+
+    private static DomainOrganizationResponse? ToResponse(CreateContact.DomainOrganization? organization) =>
+        organization is null
+            ? null
+            : new DomainOrganizationResponse(
+                organization.Id,
+                organization.Name,
+                organization.Created,
+                organization.Enrichment switch
+                {
+                    CreateContact.DomainEnrichment.Requested => DomainOrganizationEnrichment.Requested,
+                    CreateContact.DomainEnrichment.NotConfigured => DomainOrganizationEnrichment.NotConfigured,
+                    CreateContact.DomainEnrichment.DailyLimitReached => DomainOrganizationEnrichment.DailyLimitReached,
+                    _ => DomainOrganizationEnrichment.NotRequested,
+                });
 }

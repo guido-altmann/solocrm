@@ -77,8 +77,7 @@ public static class RequestEnrichment
                 return AlreadyActive;
             }
 
-            var since = clock.StartOfDayUtc(clock.Today);
-            if (await db.EnrichmentRequests.CountAsync(r => r.CreatedAt >= since, cancellationToken) >= options.MaxRequestsPerDay)
+            if (await EnrichmentQuota.IsDailyLimitReachedAsync(db, options, clock, cancellationToken))
             {
                 return DailyLimitReached(options.MaxRequestsPerDay);
             }

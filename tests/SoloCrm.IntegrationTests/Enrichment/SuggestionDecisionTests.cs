@@ -107,6 +107,27 @@ public sealed class SuggestionDecisionTests(PostgresFixture postgres) : HandlerT
     }
 
     [Fact]
+    public async Task Accept_Name_RenamesTheOrganization()
+    {
+        var organization = await AddOrganizationAsync();
+        var suggestion = await AddSuggestionAsync(organization, EnrichmentField.Name, "Beispiel Consulting GmbH");
+
+        (await AcceptAsync(suggestion.Id)).IsSuccess.Should().BeTrue();
+
+        (await ReloadAsync(organization.Id)).Name.Should().Be("Beispiel Consulting GmbH");
+    }
+
+    [Fact]
+    public async Task Accept_TooLongName_ReturnsError()
+    {
+        var organization = await AddOrganizationAsync();
+        var suggestion = await AddSuggestionAsync(organization, EnrichmentField.Name, new string('a', Organization.NameMaxLength + 1));
+
+        (await AcceptAsync(suggestion.Id)).Error.Should().Be(EnrichmentSuggestionErrors.InvalidValue);
+        (await ReloadAsync(organization.Id)).Name.Should().Be("Beispiel GmbH");
+    }
+
+    [Fact]
     public async Task Accept_Email_SetsTheEmail()
     {
         var organization = await AddOrganizationAsync();

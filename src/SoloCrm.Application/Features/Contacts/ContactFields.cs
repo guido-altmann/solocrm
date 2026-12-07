@@ -126,8 +126,39 @@ public static class ContactErrors
         : null;
 }
 
+/// <summary>An organization whose website belongs to an e-mail domain (SOL-47).</summary>
+public sealed record DomainMatch(Guid Id, string Name, bool IsArchived);
+
 internal static class ContactRules
 {
+    /// <summary>
+    /// The organization whose website host is the e-mail <paramref name="domain"/> or a parent domain of it: active
+    /// before archived, the more specific host first, then the oldest.
+    /// </summary>
+    /// <remarks>
+    /// The host is compared in memory, because the website is stored as a whole URL. A freelancer's CRM holds a few
+    /// hundred organizations, so loading id, name and website is cheap.
+    /// </remarks>
+    public static async Task<DomainMatch?> FindOrganizationByEmailDomainAsync(
+        ICrmDbContext db,
+        string domain,
+        CancellationToken cancellationToken)
+    {
+        var candidates = await db.Organizations.AsNoTracking()
+            .Where(o => o.Website != null)
+            .Select(o => new { o.Id, o.Name, o.Website, o.IsArchived })
+            .ToListAsync(cancellationToken);
+
+        return candidates
+            .Select(o => new { Match = new DomainMatch(o.Id, o.Name, o.IsArchived), Host = EmailDomain.HostOfWebsite(o.Website) })
+            .Where(o => EmailDomain.BelongsTo(domain, o.Host))
+            .OrderBy(o => o.Match.IsArchived)
+            .ThenByDescending(o => o.Host!.Length)
+            .ThenBy(o => o.Match.Id)
+            .Select(o => o.Match)
+            .FirstOrDefault();
+    }
+
     /// <summary>
     /// Resolves the organization of a contact: checks that an existing one exists, or adds a new one
     /// (type <c>Other</c>) to <paramref name="db"/> so it is saved together with the contact.

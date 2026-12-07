@@ -134,6 +134,26 @@ public sealed class ApiTests(PostgresFixture postgres) : IClassFixture<PostgresF
     }
 
     [Fact]
+    public async Task PostContact_OrganizationFromEmailDomain_CreatesOrganizationAndReportsIt()
+    {
+        var client = CreateClient();
+
+        var response = await client.PostAsJsonAsync("/api/v1/contacts",
+            new { lastName = "Lovelace", email = "ada@acme-consulting.de", organizationFromEmailDomain = true }, Ct);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Created);
+        var ada = await ReadAsync(response);
+        ada.GetProperty("organizationName").GetString().Should().Be("Acme Consulting");
+        var domainOrganization = ada.GetProperty("domainOrganization");
+        domainOrganization.GetProperty("id").GetGuid().Should().Be(ada.GetProperty("organizationId").GetGuid());
+        domainOrganization.GetProperty("created").GetBoolean().Should().BeTrue();
+        domainOrganization.GetProperty("enrichment").GetString().Should().Be("NotConfigured", "the test host has no agent");
+
+        var fetched = await ReadAsync(await client.GetAsync($"/api/v1/contacts/{ada.GetProperty("id").GetGuid()}", Ct));
+        fetched.TryGetProperty("domainOrganization", out _).Should().BeFalse("the field is only part of the creation response");
+    }
+
+    [Fact]
     public async Task PostContact_Invalid_ReturnsValidationProblemWithCamelCaseFields()
     {
         var response = await CreateClient().PostAsJsonAsync("/api/v1/contacts", new { email = "kein-mail" }, Ct);

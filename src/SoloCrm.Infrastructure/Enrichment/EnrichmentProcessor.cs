@@ -187,7 +187,7 @@ public sealed partial class EnrichmentProcessor(
             try
             {
                 db.EnrichmentSuggestions.Add(EnrichmentSuggestion.Create(
-                    requestId, value.Field, value.Value, CurrentValue(organization, value.Field), value.SourceUrls, value.Confidence));
+                    requestId, value.Field, value.Value, EnrichmentValues.LiveValue(organization, value.Field), value.SourceUrls, value.Confidence));
                 stored++;
             }
             catch (ArgumentException)
@@ -200,16 +200,6 @@ public sealed partial class EnrichmentProcessor(
         await db.SaveChangesAsync(cancellationToken);
         LogCompleted(logger, requestId, stored, values.Count - stored, older.Count);
     }
-
-    /// <summary>The value the field has in the CRM now, in the format of the suggestion; <c>null</c> if empty.</summary>
-    private static string? CurrentValue(Organization organization, EnrichmentField field) => field switch
-    {
-        EnrichmentField.Address => EnrichmentAddress.FromAddress(organization.Address)?.ToJson(),
-        EnrichmentField.Phone => organization.Phone,
-        EnrichmentField.Email => organization.Email,
-        EnrichmentField.CompanyProfile => null,
-        _ => EnrichmentFieldKeys.ExtraFieldKey(field) is { } key && organization.ExtraFields.TryGetValue(key, out var value) ? value : null,
-    };
 
     [LoggerMessage(Level = LogLevel.Error, Message = "Enrichment request {RequestId} could not be processed; retrying after the lease")]
     private static partial void LogProcessingFailed(ILogger logger, Exception exception, Guid requestId);

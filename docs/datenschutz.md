@@ -35,7 +35,7 @@ Externe Empfänger: die selbst konfigurierten Webhook-Ziele (z. B. n8n). Sie erh
 
 ## Anreicherung mit öffentlichen Daten (ADR-016)
 
-Der Knopf „Anreichern“ an einer Organisation sendet **nur Firmenname und Domain** an einen Agent im Azure AI Foundry Agent Service. Keine Notizen, Kontakte oder sonstigen CRM-Daten verlassen das System. Die Antwort sind Vorschläge mit Quellen; übernommen wird nur, was du bestätigst.
+Der Knopf „Anreichern“ an einer Organisation sendet **nur Firmenname und Domain** an einen Agent im Azure AI Foundry Agent Service. Keine Notizen, Kontakte oder sonstigen CRM-Daten verlassen das System. Dasselbe gilt, wenn beim Anlegen eines Kontakts die Organisation aus der E-Mail-Domain angelegt und angereichert wird (SOL-47): Gesendet werden der aus der Domain abgeleitete Firmenname und die Domain, nie die E-Mail-Adresse oder der Name des Kontakts. Freemail-Domains werden dafür nicht verwendet. Die Antwort sind Vorschläge mit Quellen; übernommen wird nur, was du bestätigst.
 
 - **Dritterhebung (Art. 14):** Die Daten stammen aus öffentlichen Quellen, nicht von den Betroffenen. Es geht überwiegend um Firmendaten. Personenbezug entsteht vor allem bei Geschäftsführern im Impressum. Rechtsgrundlage ist das berechtigte Interesse (Art. 6 Abs. 1 lit. f); die Informationspflicht ist im Einzelfall zu beachten.
 - **Auftragsverarbeitung:** Microsoft verarbeitet Agent und Modell als Auftragsverarbeiter. Der Standort (z. B. Germany West Central) hängt von der Konfiguration in Foundry ab und liegt in der Verantwortung des Betreibers.

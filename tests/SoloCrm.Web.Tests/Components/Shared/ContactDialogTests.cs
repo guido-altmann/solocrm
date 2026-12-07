@@ -26,6 +26,11 @@ public sealed class ContactDialogTests : BunitContext
     private readonly IQueryHandler<SearchOrganizations.Query, SearchOrganizations.Result> _searchOrganizations =
         Substitute.For<IQueryHandler<SearchOrganizations.Query, SearchOrganizations.Result>>();
 
+    private readonly IQueryHandler<SuggestOrganizationFromEmail.Query, SuggestOrganizationFromEmail.Result> _suggestOrganization =
+        Substitute.For<IQueryHandler<SuggestOrganizationFromEmail.Query, SuggestOrganizationFromEmail.Result>>();
+
+    private readonly IEnrichmentAvailability _enrichment = Substitute.For<IEnrichmentAvailability>();
+
     public ContactDialogTests()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
@@ -34,6 +39,11 @@ public sealed class ContactDialogTests : BunitContext
         Services.AddSingleton(_update);
         Services.AddSingleton(_get);
         Services.AddSingleton(_searchOrganizations);
+        Services.AddSingleton(_suggestOrganization);
+        Services.AddSingleton(_enrichment);
+        _enrichment.IsAvailable.Returns(true);
+        _suggestOrganization.Handle(Arg.Any<SuggestOrganizationFromEmail.Query>(), Arg.Any<CancellationToken>())
+            .Returns(Result<SuggestOrganizationFromEmail.Result>.Success(new SuggestOrganizationFromEmail.Result(null)));
         _searchOrganizations.Handle(Arg.Any<SearchOrganizations.Query>(), Arg.Any<CancellationToken>())
             .Returns(Result<SearchOrganizations.Result>.Success(new SearchOrganizations.Result([])));
     }
@@ -121,6 +131,101 @@ public sealed class ContactDialogTests : BunitContext
             new UpdateContact.Command(id, "Ada", "Lovelace", null, null, "CTO", null, organizationId, null, null, AddressData.Empty),
             Arg.Any<CancellationToken>());
     }
+
+    [Fact]
+    public async Task EmailInput_CompanyDomain_OffersNewOrganizationAndSendsFlag()
+    {
+        Suggest("ada@acme.de", new SuggestOrganizationFromEmail.Suggestion("acme.de", "Acme", null, false));
+        _create.Handle(Arg.Any<CreateContact.Command>(), Arg.Any<CancellationToken>())
+            .Returns(Result<CreateContact.Result>.Success(new CreateContact.Result(Guid.CreateVersion7())));
+        var (provider, _) = await OpenDialogAsync(null);
+        provider.Find("input").Input("Ada");
+
+        provider.Find("input[type=email]").Input("ada@acme.de");
+
+        provider.WaitForAssertion(() =>
+            provider.Markup.Should().Contain("Organisation „Acme“ aus acme.de anlegen und anreichern"));
+        await provider.Find("form").SubmitAsync();
+        await _create.Received(1).Handle(
+            Arg.Is<CreateContact.Command>(c => c.OrganizationFromEmailDomain && c.OrganizationId == null),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task EmailInput_EnrichmentNotConfigured_OffersOrganizationWithoutEnrichment()
+    {
+        _enrichment.IsAvailable.Returns(false);
+        Suggest("ada@acme.de", new SuggestOrganizationFromEmail.Suggestion("acme.de", "Acme", null, false));
+        var (provider, _) = await OpenDialogAsync(null);
+
+        provider.Find("input[type=email]").Input("ada@acme.de");
+
+        provider.WaitForAssertion(() =>
+            provider.Markup.Should().Contain("Organisation „Acme“ aus acme.de anlegen<"));
+    }
+
+    [Fact]
+    public async Task EmailInput_KnownDomain_OffersExistingOrganization()
+    {
+        Suggest("ada@acme.de", new SuggestOrganizationFromEmail.Suggestion("acme.de", "ACME GmbH", Guid.CreateVersion7(), false));
+        var (provider, _) = await OpenDialogAsync(null);
+
+        provider.Find("input[type=email]").Input("ada@acme.de");
+
+        provider.WaitForAssertion(() =>
+            provider.Markup.Should().Contain("Organisation „ACME GmbH“ zuordnen (acme.de)"));
+    }
+
+    [Fact]
+    public async Task Submit_SuggestionUnticked_DoesNotSendFlag()
+    {
+        Suggest("ada@acme.de", new SuggestOrganizationFromEmail.Suggestion("acme.de", "Acme", null, false));
+        _create.Handle(Arg.Any<CreateContact.Command>(), Arg.Any<CancellationToken>())
+            .Returns(Result<CreateContact.Result>.Success(new CreateContact.Result(Guid.CreateVersion7())));
+        var (provider, _) = await OpenDialogAsync(null);
+        provider.Find("input[type=email]").Input("ada@acme.de");
+        provider.WaitForAssertion(() => provider.Find("[data-testid=domain-organization] input").Should().NotBeNull());
+
+        provider.Find("[data-testid=domain-organization] input").Change(false);
+        await provider.Find("form").SubmitAsync();
+
+        await _create.Received(1).Handle(
+            Arg.Is<CreateContact.Command>(c => !c.OrganizationFromEmailDomain),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task EmailInput_FreeMail_OffersNothing()
+    {
+        var (provider, _) = await OpenDialogAsync(null);
+
+        provider.Find("input[type=email]").Input("ada@gmail.com");
+
+        provider.WaitForAssertion(() =>
+            _suggestOrganization.Received().Handle(new SuggestOrganizationFromEmail.Query("ada@gmail.com"), Arg.Any<CancellationToken>()));
+        provider.FindAll("[data-testid=domain-organization]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Submit_OrganizationCreatedFromDomain_ShowsSnackbar()
+    {
+        var snackbar = Substitute.For<ISnackbar>();
+        Services.AddSingleton(snackbar);
+        _create.Handle(Arg.Any<CreateContact.Command>(), Arg.Any<CancellationToken>())
+            .Returns(Result<CreateContact.Result>.Success(new CreateContact.Result(
+                Guid.CreateVersion7(),
+                new CreateContact.DomainOrganization(Guid.CreateVersion7(), "Acme", Created: true, CreateContact.DomainEnrichment.Requested))));
+        var (provider, dialog) = await OpenDialogAsync(null);
+
+        await provider.Find("form").SubmitAsync();
+
+        await dialog.Result;
+        snackbar.Received(1).Add("Organisation „Acme“ angelegt, die Anreicherung läuft.", Severity.Info);
+    }
+
+    private void Suggest(string email, SuggestOrganizationFromEmail.Suggestion suggestion) =>
+        _suggestOrganization.Handle(new SuggestOrganizationFromEmail.Query(email), Arg.Any<CancellationToken>())
+            .Returns(Result<SuggestOrganizationFromEmail.Result>.Success(new SuggestOrganizationFromEmail.Result(suggestion)));
 
     private async Task<(IRenderedComponent<MudDialogProvider> Provider, IDialogReference Dialog)> OpenDialogAsync(Guid? contactId)
     {
