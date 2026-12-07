@@ -30,6 +30,7 @@ internal static class AnswerJson
     {
         var answer = new JsonObject
         {
+            ["name"] = null,
             ["address"] = null,
             ["phone"] = null,
             ["email"] = null,

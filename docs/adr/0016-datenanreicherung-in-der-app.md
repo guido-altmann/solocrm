@@ -85,7 +85,7 @@ Bewertung: Die Suchanfragen formuliert das Modell aus Firmenname und Domain; sie
 **Folgen für andere Tickets**
 - SOL-14 und SOL-15 sind nicht mehr Teil dieser Entscheidung. Die Festlegung auf `Microsoft.Extensions.AI` entfällt; beide entscheiden ihre Anbindung selbst.
 - Die Datenschutz-Doku (`docs/datenschutz.md`) beschreibt die Anreicherung als Dritterhebung (Art. 14), Microsoft als Auftragsverarbeiter, die Websuche außerhalb des Auftragsverarbeitungsvertrags und die Herkunft in der DSGVO-Auskunft (SOL-5).
-- Später: automatische Anreicherung bei Anlage (SOL-47), Anreicherung von Kontakten.
+- Automatische Anreicherung bei Anlage: umgesetzt in SOL-47 (siehe Nachtrag). Später: Anreicherung von Kontakten.
 
 **Erkenntnis aus dem ersten Lauf gegen den echten Agent (2026-11-27)**
 - Ursprünglich sollten nur Quellen gespeichert werden, die der Dienst als URL-Zitate (`url_citation`) in der Antwort ausweist. Das hat sich als nicht tragfähig erwiesen: Der Dienst liefert Zitate nur bei frei formuliertem Text, nicht bei einer strukturierten Antwort (JSON oder feste Zeilen, jeweils mit Quell-Links im Text). In allen Testläufen waren es null, die App hat deshalb zunächst alle Werte verworfen. Der Suchaufruf enthält nur die Suchanfragen, keine Quellen.
@@ -99,3 +99,10 @@ Bewertung: Die Suchanfragen formuliert das Modell aus Firmenname und Domain; sie
 - Die Antwort enthält Tokenzahlen für die Kostenkontrolle.
 
 Wie es umgesetzt ist (Warteschlange, Versuche, Tageslimit, Übernehmen, Timeline), steht im Code und in den Jira-Tickets SOL-40 bis SOL-45. Einstellungen: `deploy/coolify.md`.
+
+## Nachtrag 2026-12-07: Anreicherung bei Anlage aus der E-Mail-Domain (SOL-47)
+- Beim Anlegen eines Kontakts kann die App die Organisation der E-Mail-Domain zuordnen oder neu anlegen und dabei sofort einen `EnrichmentRequest` speichern (SPEC 9.6). Das ist **Opt-in**: im Dialog eine vorausgewählte Checkbox, in der API das Flag `organizationFromEmailDomain`. Der CSV-Import bleibt außen vor, weil viele Zeilen den Tagesdeckel sofort aufbrauchen würden.
+- Grundsatz 9.1 „Vorschlag statt Überschreiben“ bleibt: Die automatische Anfrage erzeugt nur Vorschläge. Neu angelegt wird allein die Organisation mit dem aus der Domain abgeleiteten Namen und der Domain als Website; beides sieht der Nutzer vorher im Dialog.
+- Der Tagesdeckel gilt unverändert und zählt automatische Anfragen mit. Ist er erreicht oder die Anreicherung nicht eingerichtet, wird die Organisation ohne Anfrage angelegt, statt das Anlegen des Kontakts abzulehnen.
+- Datenminimierung (Punkt 8) bleibt: An den Agent gehen weiterhin nur Organisationsname und Domain, nie die E-Mail-Adresse oder der Name des Kontakts.
+- Das Antwortschema bekommt das Feld `name` (offizieller Firmenname), damit der abgeleitete Name korrigiert werden kann. Da die App das Schema mit jeder Anfrage mitschickt, ändert sich am Agent in Foundry nichts.

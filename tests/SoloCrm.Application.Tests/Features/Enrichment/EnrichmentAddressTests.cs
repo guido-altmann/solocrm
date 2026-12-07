@@ -87,7 +87,7 @@ public sealed class EnrichmentFieldKeysTests
     [Fact]
     public void ExtraFieldKey_EveryField_HasAnOwnPlaceOrAKey()
     {
-        var own = new[] { EnrichmentField.Address, EnrichmentField.Phone, EnrichmentField.Email, EnrichmentField.CompanyProfile };
+        var own = new[] { EnrichmentField.Name, EnrichmentField.Address, EnrichmentField.Phone, EnrichmentField.Email, EnrichmentField.CompanyProfile };
 
         foreach (var field in Enum.GetValues<EnrichmentField>().Except(own))
         {

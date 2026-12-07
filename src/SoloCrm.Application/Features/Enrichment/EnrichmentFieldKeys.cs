@@ -11,7 +11,7 @@ public static class EnrichmentFieldKeys
     public const string ManagingDirectors = "ManagingDirectors";
     public const string VatId = "VatId";
 
-    /// <returns>The key, or <c>null</c> for fields that have their own place (address, phone, e-mail, company profile).</returns>
+    /// <returns>The key, or <c>null</c> for fields that have their own place (name, address, phone, e-mail, company profile).</returns>
     public static string? ExtraFieldKey(EnrichmentField field) => field switch
     {
         EnrichmentField.LegalForm => LegalForm,

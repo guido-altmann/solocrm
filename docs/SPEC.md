@@ -1,7 +1,7 @@
 # SoloCRM – Spezifikation
 
 > **Arbeitstitel:** SoloCRM (frei umbenennbar; Namespace-Präfix `SoloCrm`)
-> **Status:** v1.16 · **Stand:** 2026-11-24 · **Owner:** Guido Altmann
+> **Status:** v1.22 · **Stand:** 2026-12-07 · **Owner:** Guido Altmann
 
 Dieses Dokument ist die fachliche und technische Referenz für die Entwicklung. Architekturentscheidungen stehen ausführlich in `docs/adr/`, Arbeitsanweisungen für Claude Code in `/CLAUDE.md`, die abgeschlossenen MVP-Iterationen in `docs/iterations/`; der Backlog nach dem MVP liegt im Jira-Projekt `SOL` (siehe Kap. 8).
 
@@ -425,7 +425,7 @@ Basis: `/api/v1` · Auth: `X-Api-Key` · Format: JSON (camelCase, Enums als Name
 | GET | `/contacts?search=&tag=&page=&pageSize=` | Liste |
 | GET | `/contacts/{id}` | Detail (inkl. Tags) |
 | GET | `/contacts/{id}/export` | DSGVO-Auskunft als JSON (US-19, dasselbe Format wie der Download); eine Löschung per API gibt es bewusst nicht |
-| POST | `/contacts` | Anlegen (typischer n8n-Lead-Eingang); `organizationName` nutzt eine bestehende Organisation gleichen Namens (case-insensitive) oder legt sie an |
+| POST | `/contacts` | Anlegen (typischer n8n-Lead-Eingang); `organizationName` nutzt eine bestehende Organisation gleichen Namens (case-insensitive) oder legt sie an; `organizationFromEmailDomain: true` ordnet ohne `organizationId`/`organizationName` die Organisation der E-Mail-Domain zu oder legt sie an und reichert sie an (9.6), die Antwort enthält dann zusätzlich `domainOrganization` (`id`, `name`, `created`, `isArchived`, `enrichment`: `NotRequested`, `Requested`, `NotConfigured`, `DailyLimitReached`) |
 | PATCH | `/contacts/{id}` | Teil-Update (JSON Merge Patch, RFC 7396: fehlendes Feld = unverändert, `null` = leeren) |
 | GET/POST/PATCH | `/organizations…` | analog |
 | GET/POST/PATCH | `/opportunities…` | analog, Liste zusätzlich mit `stageId`, sortiert nach `receivedOn`; `PATCH` mit `stageId` löst den Stage-Wechsel aus (Wechsel auf `Lost` verlangt `lostReason`); `receivedOn` (ISO-Datum) ist beim `POST` optional (Default heute) und im `PATCH` nicht leerbar |
@@ -613,7 +613,7 @@ public static class CreateContact
 
 ## 9. Datenanreicherung (SOL-4, ADR-016)
 
-**Ziel:** Organisationen per Knopfdruck mit öffentlich verfügbaren Daten ergänzen: Adresse, Telefon, E-Mail, Rechtsform, Register, Geschäftsführung, USt-IdNr. und ein Firmenprofil. **Umgesetzt** ist die Anreicherung von Organisationen (SOL-40 bis SOL-46). Später: automatisch bei Anlage (SOL-47) und für Kontakte.
+**Ziel:** Organisationen per Knopfdruck mit öffentlich verfügbaren Daten ergänzen: Adresse, Telefon, E-Mail, Rechtsform, Register, Geschäftsführung, USt-IdNr. und ein Firmenprofil. **Umgesetzt** ist die Anreicherung von Organisationen (SOL-40 bis SOL-46) und das Anlegen und Anreichern der Organisation aus der E-Mail-Domain eines neuen Kontakts (SOL-47, 9.6). Später: Anreicherung von Kontakten.
 
 ### 9.1 Grundprinzipien
 1. **Vorschlag statt Überschreiben:** Ergebnisse landen als *Vorschläge* und werden vom Nutzer feldweise übernommen oder verworfen. Es gibt keine stillen Änderungen.
@@ -637,7 +637,7 @@ Bewusst **nicht** vorgesehen: Scraping von LinkedIn-Profilen, da das gegen die N
 ### 9.3 Datenmodell und Ablauf (umgesetzt in SOL-40 bis SOL-46)
 - `EnrichmentRequest`: Zielobjekt (Typ/Id, ohne Fremdschlüssel), Provider, Status (`Pending`, `Running`, `Completed`, `Failed`), angefordert am, Lease-Ende, Versuche, abgeschlossen am, Fehler. Höchstens eine aktive Anfrage (`Pending`/`Running`) je Zielobjekt (partieller Unique-Index). Statuswechsel: `Claim` (auch nach abgelaufener Lease), `Complete`, `ScheduleRetry` (zurück auf `Pending`), `Fail`
 - `EnrichmentSuggestion`: RequestId, Feldname, vorgeschlagener Wert, aktueller Wert, Quelle (URL), Konfidenz (0–1), Entscheidungszeitpunkt, Status (`Open`, `Accepted`, `Rejected`, `Superseded`); die Quelle sind 1–10 absolute `http`/`https`-URLs (`text[]`), die Adresse als Ganzes ein JSON-Wert; offene Vorschläge älterer Anfragen werden beim Abschluss einer neuen Anfrage `Superseded`
-- Vorschläge je Feld: Adresse (als Ganzes), Telefon und E-Mail (feste Felder der Organisation, SOL-49), Rechtsform, Registergericht und -nummer, Geschäftsführung, USt-IdNr. (in `ExtraFields`) sowie ein Firmenprofil mit allgemeinen Informationen (Branche, Größe, Leistungen, Kurzbeschreibung …) als Markdown mit Quellen.
+- Vorschläge je Feld: offizieller Firmenname (`Name`, ersetzt bei Übernahme den Namen der Organisation; SOL-47), Adresse (als Ganzes), Telefon und E-Mail (feste Felder der Organisation, SOL-49), Rechtsform, Registergericht und -nummer, Geschäftsführung, USt-IdNr. (in `ExtraFields`) sowie ein Firmenprofil mit allgemeinen Informationen (Branche, Größe, Leistungen, Kurzbeschreibung …) als Markdown mit Quellen.
 - Übernahme (`AcceptSuggestion`, SOL-45) schreibt den Wert über die regulären Felder der Organisation, d. h. mit Audit-Eintrag, und die Timeline zeigt „Angereichert aus <Quelle>“ (2.5). Sie ist nur für offene Vorschläge möglich und scheitert bei bereits entschiedenen, überholten (`Superseded`) oder unlesbaren Werten sowie bei archivierter Organisation, ohne etwas zu ändern. Der Vorschlag bleibt als `Accepted` mit Zeitpunkt, Quelle und Konfidenz der Herkunftsnachweis. `RejectSuggestion` lässt die Organisation unverändert. `GetEnrichmentSuggestions` liefert die offenen Vorschläge mit dem aktuellen Wert der Organisation (Adresse als eine Zeile) und den Status der letzten Anfrage. Das Firmenprofil wird als Activity vom Typ `Note` mit Herkunft `Enrichment` angelegt (neuer Wert von `ActivityOrigin`, SOL-45) und erscheint dadurch selbst in der Timeline.
 - Verarbeitung: `EnrichmentRequest` mit Status `Pending` dient als Queue; ein eigener `EnrichmentProcessor` beansprucht Anfragen per Claim mit Lease wie die Outbox (ADR-008, ADR-016). Nach einem wiederholbaren Fehler (Timeout, Überlastung, Netzwerk) folgt ein neuer Versuch, höchstens `Enrichment__MaxAttempts` (Default 3); sonst steht die Anfrage auf `Failed` mit Fehlertext. Beim Abschluss werden die Vorschläge samt aktuellem Wert gespeichert und ältere offene Vorschläge der Organisation `Superseded`.
 - `RequestEnrichment` (SOL-44) legt die Anfrage an und lehnt ab, wenn die Anreicherung nicht eingerichtet ist, die Organisation archiviert ist, schon eine Anfrage läuft oder das Tageslimit `Enrichment__MaxRequestsPerDay` (Default 20, zählt auch fehlgeschlagene Anfragen) erreicht ist. Eine Website ist nicht nötig.
@@ -653,6 +653,14 @@ Bewusst **nicht** vorgesehen: Scraping von LinkedIn-Profilen, da das gegen die N
 - `Organization.Website` sauber normalisiert speichern (Domain ist der wichtigste Enrichment-Schlüssel).
 - `ExtraFields` (jsonb) nimmt angereicherte Zusatzfelder auf, bis Custom Properties existieren.
 - Outbox/Webhooks (It. 5) so bauen, dass neue Event-Typen wie `enrichment.requested` trivial ergänzbar sind.
+
+### 9.6 Organisation aus der E-Mail-Domain (SOL-47)
+- **Auslöser:** nur auf ausdrücklichen Wunsch beim Anlegen eines Kontakts: im Kontakt-Dialog als vorausgewählte Checkbox, in der REST-API über `organizationFromEmailDomain` (5). Der CSV-Import nutzt das nicht (eigene Firmenspalten, Tagesdeckel). Beim Bearbeiten eines Kontakts passiert nichts.
+- **Voraussetzung:** keine Organisation ausgewählt bzw. angegeben, und die E-Mail-Adresse hat eine Firmen-Domain. Freemail-Domains (gmail.com, gmx.de, web.de, outlook.com, t-online.de …) stehen als feste Liste im Code (`EmailDomain`) und werden ignoriert.
+- **Abgleich:** Eine bestehende Organisation passt, wenn der Host ihrer Website (ohne `www.`) gleich der E-Mail-Domain ist oder eine übergeordnete Domain davon (`anna@mail.acme.de` passt zu `https://acme.de`). Aktive vor archivierten, der genauere Host zuerst, dann die älteste. Eine passende Organisation wird nur zugeordnet, nicht erneut angereichert; ist nur eine archivierte passend, wird sie zugeordnet und das gemeldet.
+- **Neue Organisation:** Typ `Other`, Website `https://<domain>` ohne Subdomain (`anna@de.acme.com` → `https://acme.com`, damit spätere Adressen der Hauptdomain passen), Name aus der Domain abgeleitet (Label vor der Endung, Bindestriche als Leerzeichen, Wortanfänge groß: `acme-consulting.de` → „Acme Consulting“). Den offiziellen Namen liefert die Anreicherung als Vorschlag `Name` (9.3).
+- **Anreicherung:** Die neue Organisation und ihr `EnrichmentRequest` werden mit dem Kontakt in einer Transaktion gespeichert. Ist die Anreicherung nicht eingerichtet oder der Tagesdeckel erreicht, wird die Organisation trotzdem angelegt, nur ohne Anfrage. Der Dialog meldet das Ergebnis per Snackbar, die API im Feld `domainOrganization`.
+- **Dialog:** Die Checkbox erscheint, sobald die E-Mail eine Firmen-Domain hat (Abfrage nach kurzer Tipp-Pause) und solange keine Organisation gewählt ist; wurde die E-Mail nach der letzten Abfrage noch geändert, wird nichts angelegt: „Organisation „Acme“ aus acme.de anlegen und anreichern“ (ohne Agent: „… anlegen“) bzw. „Organisation „ACME GmbH“ zuordnen (acme.de)“.
 
 ## 10. Offene Fragen
 - [x] Finaler Projektname / Domain? → Name bleibt **SoloCRM**; die Produktivdomain wird nicht im öffentlichen Repo dokumentiert (Doku nutzt `crm.example.de`)
@@ -721,3 +729,4 @@ Bewusst **nicht** vorgesehen: Scraping von LinkedIn-Profilen, da das gegen die N
 | 1.19 | 2026-11-26 | Mail-Abgleich ordnet Mails ohne passenden Kontakt der Organisation mit passender E-Mail-Adresse zu (SOL-50, Nachtrag ADR-013): `Organization.Email` als `citext` (2.3), Timeline (2.5) |
 | 1.20 | 2026-11-27 | Anreicherung von Organisationen umgesetzt (SOL-4, ADR-016): Kap. 9 vom Ausblick zur Umsetzung mit Ablauf, Tageslimit und Bedienung (9.3); `ActivityOrigin.Enrichment` (2.3); Timeline-Eintrag „Angereichert aus <Quelle>“ (2.5); Karte „Anreicherung“ in der Detailansicht (S5); Einrichtung `docs/foundry-einrichtung.md`, Datenschutz `docs/datenschutz.md` |
 | 1.21 | 2026-12-01 | Dashboard „Kennzahlen“ (SOL-10): Screen S7 mit Win-Rate, Ø Stundensatz, Pipeline-Wert und MRR laufender Retainer, Diagramm verlorene Anfragen nach Absagegrund samt Definitionen (3.3), Navigation (3.4), Verweis in 2.3 |
+| 1.22 | 2026-12-07 | Organisation aus der E-Mail-Domain beim Anlegen eines Kontakts zuordnen oder anlegen und anreichern (SOL-47, Nachtrag ADR-016): neuer Abschnitt 9.6, Vorschlag `Name` (9.3), `organizationFromEmailDomain` und `domainOrganization` bei `POST /contacts` (5) |
