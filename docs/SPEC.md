@@ -1,7 +1,7 @@
 # SoloCRM – Spezifikation
 
 > **Arbeitstitel:** SoloCRM (frei umbenennbar; Namespace-Präfix `SoloCrm`)
-> **Status:** v1.23 · **Stand:** 2026-12-07 · **Owner:** Guido Altmann
+> **Status:** v1.24 · **Stand:** 2026-12-07 · **Owner:** Guido Altmann
 
 Dieses Dokument ist die fachliche und technische Referenz für die Entwicklung. Architekturentscheidungen stehen ausführlich in `docs/adr/`, Arbeitsanweisungen für Claude Code in `/CLAUDE.md`, die abgeschlossenen MVP-Iterationen in `docs/iterations/`; der Backlog nach dem MVP liegt im Jira-Projekt `SOL` (siehe Kap. 8).
 
@@ -402,7 +402,7 @@ Format: **US-xx** · Story · Akzeptanzkriterien (AK) · Iteration
 ### Datenschutz & Konto
 **US-19 · DSGVO-Auskunft** · It. 6
 - AK1: Export eines Kontakts inklusive aller Activities, Tasks und AuditEntries als JSON.
-- Umsetzung: Download in der Detailansicht (`kontakt-<name>-<datum>.json`, ohne Zwischenspeicherung auf dem Server) und `GET /api/v1/contacts/{id}/export`; Format `formatVersion: 1` mit Stammdaten, Activities und Tasks mit direktem Bezug, Anfragen mit dem Kontakt als Ansprechpartner (Titel, Phase, Rolle) und AuditEntries des Kontakts sowie seiner (auch gelöschten) Activities und Tasks. Archivierte Kontakte sind exportierbar. Ablauf und Format: `docs/datenschutz.md`.
+- Umsetzung: Download in der Detailansicht (`kontakt-<name>-<datum>.json`, ohne Zwischenspeicherung auf dem Server) und `GET /api/v1/contacts/{id}/export`; Format `formatVersion: 1` mit Stammdaten, Activities und Tasks mit direktem Bezug, Anfragen mit dem Kontakt als Ansprechpartner (Titel, Phase, Rolle) und AuditEntries des Kontakts sowie seiner (auch gelöschten) Activities und Tasks. Zusätzlich `enrichments` (SOL-5): die angenommenen Anreicherungsvorschläge der Organisation des Kontakts mit Feld, Wert, Quell-URLs, Konfidenz, Anbieter, Anfragezeitpunkt und Annahmezeitpunkt als Herkunftsnachweis nach Art. 14 DSGVO (9.4); offene, verworfene und überholte Vorschläge sind nicht dabei, weil sie nie übernommen wurden. Der Abschnitt ist eine additive Erweiterung, `formatVersion` bleibt 1. Archivierte Kontakte sind exportierbar. Ablauf und Format: `docs/datenschutz.md`.
 
 **US-20 · DSGVO-Löschung** · It. 6
 - AK1: Hartes Löschen des Kontakts inklusive Activities und Tasks mit direktem Bezug (nach Bestätigungsdialog).
@@ -645,7 +645,7 @@ Bewusst **nicht** vorgesehen: Scraping von LinkedIn-Profilen, da das gegen die N
 
 ### 9.4 Datenschutz
 - Rechtsgrundlage für Personendaten ist in der Regel berechtigtes Interesse (Art. 6 Abs. 1 lit. f DSGVO); die Informationspflicht bei Dritterhebung (Art. 14) ist zu beachten.
-- Die Herkunft der Daten muss für DSGVO-Auskünfte nachvollziehbar sein (US-19 um Enrichment-Herkunft erweitern).
+- Die Herkunft der Daten muss für DSGVO-Auskünfte nachvollziehbar sein (umgesetzt in SOL-5: Abschnitt `enrichments` der DSGVO-Auskunft, US-19).
 - Bei LLM-Providern: Auftragsverarbeitung/Datenübermittlung prüfen und nur minimale Daten senden (z. B. Firmenname + Domain, keine Notizen).
 - Die Websuche des Agents (Web IQ) fällt nicht unter den Microsoft-Auftragsverarbeitungsvertrag und kann die EU verlassen; Microsoft ist dafür eigener Verantwortlicher. Als Restrisiko akzeptiert, da nur Firmenname und Domain in die Suche eingehen (ADR-016).
 
@@ -731,3 +731,4 @@ Bewusst **nicht** vorgesehen: Scraping von LinkedIn-Profilen, da das gegen die N
 | 1.21 | 2026-12-01 | Dashboard „Kennzahlen“ (SOL-10): Screen S7 mit Win-Rate, Ø Stundensatz, Pipeline-Wert und MRR laufender Retainer, Diagramm verlorene Anfragen nach Absagegrund samt Definitionen (3.3), Navigation (3.4), Verweis in 2.3 |
 | 1.22 | 2026-12-07 | Organisation aus der E-Mail-Domain beim Anlegen eines Kontakts zuordnen oder anlegen und anreichern (SOL-47, Nachtrag ADR-016): neuer Abschnitt 9.6, Vorschlag `Name` (9.3), `organizationFromEmailDomain` und `domainOrganization` bei `POST /contacts` (5) |
 | 1.23 | 2026-12-07 | Umstellung auf .NET 11 und EF Core 11 + Npgsql 11 (7.1) |
+| 1.24 | 2026-12-07 | DSGVO-Auskunft um die Herkunft angereicherter Daten erweitert (SOL-5): Abschnitt `enrichments` (US-19, 9.4) |

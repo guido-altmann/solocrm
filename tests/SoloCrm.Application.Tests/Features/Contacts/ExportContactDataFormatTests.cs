@@ -3,6 +3,7 @@ using SoloCrm.Application.Features.Contacts;
 using SoloCrm.Domain.Activities;
 using SoloCrm.Domain.Auditing;
 using SoloCrm.Domain.Common;
+using SoloCrm.Domain.Enrichment;
 using SoloCrm.Domain.Opportunities;
 using SoloCrm.Domain.Organizations;
 
@@ -20,7 +21,7 @@ public sealed class ExportContactDataFormatTests
         using var json = JsonDocument.Parse(ExportContactData.ToJson(Export()));
 
         json.RootElement.EnumerateObject().Select(p => p.Name).Should()
-            .Equal("formatVersion", "exportedAt", "contact", "activities", "tasks", "opportunities", "auditEntries");
+            .Equal("formatVersion", "exportedAt", "contact", "activities", "tasks", "opportunities", "auditEntries", "enrichments");
     }
 
     [Fact]
@@ -68,5 +69,6 @@ public sealed class ExportContactDataFormatTests
         [new ExportContactData.ActivityData(Id, ActivityType.Call, Berlin, null, "Telefonat", ActivityOrigin.Manual, null, null, null, Berlin, Berlin)],
         [new ExportContactData.TaskData(Id, "Rückruf", new DateOnly(2026, 10, 5), null, null, null, Berlin, Berlin)],
         [new ExportContactData.OpportunityData(Id, "Migration", "Beworben", StageStatus.Open, ExportContactData.ContactRole.PrimaryContact, Berlin)],
-        [new ExportContactData.AuditEntryData(Id, "Contact", Id, AuditAction.Created, Berlin, [new AuditChange("LastName", null, "Müller")])]);
+        [new ExportContactData.AuditEntryData(Id, "Contact", Id, AuditAction.Created, Berlin, [new AuditChange("LastName", null, "Müller")])],
+        [new ExportContactData.EnrichmentData(Id, Id, EnrichmentField.VatId, "DE123456789", ["https://contoso.test/impressum"], 0.9m, "FoundryAgent", Berlin, Berlin)]);
 }

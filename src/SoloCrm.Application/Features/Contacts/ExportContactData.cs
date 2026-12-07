@@ -7,6 +7,7 @@ using SoloCrm.Domain.Activities;
 using SoloCrm.Domain.Auditing;
 using SoloCrm.Domain.Common;
 using SoloCrm.Domain.Contacts;
+using SoloCrm.Domain.Enrichment;
 using SoloCrm.Domain.Opportunities;
 using SoloCrm.Domain.Organizations;
 using SoloCrm.Domain.Tasks;
@@ -18,7 +19,8 @@ namespace SoloCrm.Application.Features.Contacts;
 /// <see cref="FormatVersion"/>, camelCase, timestamps in UTC as ISO 8601, enums as names). Contains the master data,
 /// the activities and tasks with a direct reference, the opportunities with the contact as primary contact and the
 /// audit entries of the contact and of its activities and tasks, including those deleted since (iteration 6
-/// decision 1). Archived contacts are exported too.
+/// decision 1) and the origin of enriched data (SOL-5, SPEC 9.4): the accepted enrichment suggestions of the
+/// contact's organization with source, confidence and times. Archived contacts are exported too.
 /// </summary>
 public static class ExportContactData
 {
@@ -34,7 +36,8 @@ public static class ExportContactData
         IReadOnlyList<ActivityData> Activities,
         IReadOnlyList<TaskData> Tasks,
         IReadOnlyList<OpportunityData> Opportunities,
-        IReadOnlyList<AuditEntryData> AuditEntries);
+        IReadOnlyList<AuditEntryData> AuditEntries,
+        IReadOnlyList<EnrichmentData> Enrichments);
 
     public sealed record ContactData(
         Guid Id,
@@ -95,6 +98,21 @@ public static class ExportContactData
         AuditAction Action,
         DateTimeOffset OccurredAt,
         IReadOnlyList<AuditChange> Changes);
+
+    /// <summary>
+    /// Origin of one value that was taken over into the contact's organization from public sources (Art. 14 GDPR):
+    /// <paramref name="Field"/> and <paramref name="Value"/> as accepted, where it came from, how sure the provider was.
+    /// </summary>
+    public sealed record EnrichmentData(
+        Guid SuggestionId,
+        Guid OrganizationId,
+        EnrichmentField Field,
+        string Value,
+        IReadOnlyList<string> SourceUrls,
+        decimal Confidence,
+        string Provider,
+        DateTimeOffset RequestedAt,
+        DateTimeOffset AcceptedAt);
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
     {
@@ -176,6 +194,8 @@ public static class ExportContactData
 
             var auditEntries = await LoadAuditEntriesAsync(db, id, activities, tasks, cancellationToken);
 
+            var enrichments = await LoadEnrichmentsAsync(db, contact.Organization?.Id, cancellationToken);
+
             return new Result(
                 FormatVersion,
                 timeProvider.GetUtcNow(),
@@ -198,7 +218,43 @@ public static class ExportContactData
                 activities,
                 tasks,
                 opportunities,
-                auditEntries);
+                auditEntries,
+                enrichments);
+        }
+
+        /// <summary>Only accepted suggestions: rejected or open ones were never applied to the record.</summary>
+        private static async Task<List<EnrichmentData>> LoadEnrichmentsAsync(
+            ICrmDbContext db, Guid? organizationId, CancellationToken cancellationToken)
+        {
+            if (organizationId is null)
+            {
+                return [];
+            }
+
+            var rows = await db.EnrichmentSuggestions
+                .AsNoTracking()
+                .Join(
+                    db.EnrichmentRequests.Where(r => r.TargetType == EnrichmentTargetType.Organization && r.TargetId == organizationId),
+                    s => s.RequestId,
+                    r => r.Id,
+                    (s, r) => new { Suggestion = s, r.Provider, r.RequestedAt })
+                .Where(x => x.Suggestion.Status == EnrichmentSuggestionStatus.Accepted && x.Suggestion.DecidedAt != null)
+                .OrderBy(x => x.Suggestion.DecidedAt)
+                .ThenBy(x => x.Suggestion.Id)
+                .ToListAsync(cancellationToken);
+
+            return rows
+                .Select(x => new EnrichmentData(
+                    x.Suggestion.Id,
+                    organizationId.Value,
+                    x.Suggestion.Field,
+                    x.Suggestion.ProposedValue,
+                    x.Suggestion.SourceUrls,
+                    x.Suggestion.Confidence,
+                    x.Provider,
+                    x.RequestedAt,
+                    x.Suggestion.DecidedAt!.Value))
+                .ToList();
         }
 
         /// <summary>Entries of the contact and of its activities and tasks, also of those deleted since.</summary>
