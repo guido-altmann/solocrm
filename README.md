@@ -5,7 +5,7 @@
 
 Schlankes, selbst gehostetes CRM für Freelancer und Einzelunternehmer: Kontakte, Organisationen (Endkunden & Vermittler), Projektanfragen-Pipeline, Timeline und Follow-ups. Entstanden für den Eigenbedarf und als Lern- und Referenzprojekt für eine saubere .NET-Architektur (Vertical Slices, EF-Core-Interceptors, Outbox).
 
-**Stack:** .NET 10 · Blazor (Interactive Server) · MudBlazor · PostgreSQL · EF Core · Docker/Coolify
+**Stack:** .NET 11 · Blazor (Interactive Server) · MudBlazor · PostgreSQL · EF Core · Docker/Coolify
 
 ![Pipeline mit Drag & Drop, Preismodellen und Summen je Phase](docs/images/pipeline.png)
 

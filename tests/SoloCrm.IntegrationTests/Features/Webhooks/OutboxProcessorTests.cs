@@ -176,7 +176,7 @@ public sealed class OutboxProcessorTests(PostgresFixture postgres) : HandlerTest
         await Task.WhenAll(DrainAsync(first, claimed), DrainAsync(second, claimed));
 
         claimed.Sum().Should().Be(40);
-        _receiver.Requests.Select(r => JsonDocument.Parse(r.Body).RootElement.GetProperty("id").GetGuid())
+        _receiver.Requests.Select(r => JsonElement.Parse(r.Body).GetProperty("id").GetGuid())
             .Should().HaveCount(40).And.OnlyHaveUniqueItems();
         await using var db = OpenDb();
         (await db.OutboxMessages.CountAsync(m => m.ProcessedAt == null, Ct)).Should().Be(0);
