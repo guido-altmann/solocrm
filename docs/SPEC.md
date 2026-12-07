@@ -1,7 +1,7 @@
 # SoloCRM – Spezifikation
 
 > **Arbeitstitel:** SoloCRM (frei umbenennbar; Namespace-Präfix `SoloCrm`)
-> **Status:** v1.22 · **Stand:** 2026-12-07 · **Owner:** Guido Altmann
+> **Status:** v1.23 · **Stand:** 2026-12-07 · **Owner:** Guido Altmann
 
 Dieses Dokument ist die fachliche und technische Referenz für die Entwicklung. Architekturentscheidungen stehen ausführlich in `docs/adr/`, Arbeitsanweisungen für Claude Code in `/CLAUDE.md`, die abgeschlossenen MVP-Iterationen in `docs/iterations/`; der Backlog nach dem MVP liegt im Jira-Projekt `SOL` (siehe Kap. 8).
 
@@ -475,10 +475,10 @@ Die Endpoints rufen dieselben Handler wie die UI; Validierung, Audit und Domain 
 ### 7.1 Stack
 | Bereich | Wahl |
 |---|---|
-| Runtime | .NET 10 (LTS) |
+| Runtime | .NET 11 |
 | UI | Blazor Web App, Render-Modus **Interactive Server** + MudBlazor |
 | API | ASP.NET Core Minimal APIs, OpenAPI (`Microsoft.AspNetCore.OpenApi`) + Scalar |
-| Persistenz | PostgreSQL 17 (oder aktuell), EF Core 10 + Npgsql, Extension `pg_trgm` |
+| Persistenz | PostgreSQL 17 (oder aktuell), EF Core 11 + Npgsql, Extension `pg_trgm` |
 | Auth | ASP.NET Core Identity (Cookie) für UI; API-Key-Handler für API |
 | Background Jobs | eigener `BackgroundService` (Outbox, ADR-008); Hangfire erst bei weiteren Jobarten |
 | Validierung | FluentValidation |
@@ -730,3 +730,4 @@ Bewusst **nicht** vorgesehen: Scraping von LinkedIn-Profilen, da das gegen die N
 | 1.20 | 2026-11-27 | Anreicherung von Organisationen umgesetzt (SOL-4, ADR-016): Kap. 9 vom Ausblick zur Umsetzung mit Ablauf, Tageslimit und Bedienung (9.3); `ActivityOrigin.Enrichment` (2.3); Timeline-Eintrag „Angereichert aus <Quelle>“ (2.5); Karte „Anreicherung“ in der Detailansicht (S5); Einrichtung `docs/foundry-einrichtung.md`, Datenschutz `docs/datenschutz.md` |
 | 1.21 | 2026-12-01 | Dashboard „Kennzahlen“ (SOL-10): Screen S7 mit Win-Rate, Ø Stundensatz, Pipeline-Wert und MRR laufender Retainer, Diagramm verlorene Anfragen nach Absagegrund samt Definitionen (3.3), Navigation (3.4), Verweis in 2.3 |
 | 1.22 | 2026-12-07 | Organisation aus der E-Mail-Domain beim Anlegen eines Kontakts zuordnen oder anlegen und anreichern (SOL-47, Nachtrag ADR-016): neuer Abschnitt 9.6, Vorschlag `Name` (9.3), `organizationFromEmailDomain` und `domainOrganization` bei `POST /contacts` (5) |
+| 1.23 | 2026-12-07 | Umstellung auf .NET 11 und EF Core 11 + Npgsql 11 (7.1) |

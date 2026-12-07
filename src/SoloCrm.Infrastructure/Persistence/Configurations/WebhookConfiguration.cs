@@ -14,7 +14,9 @@ internal sealed class WebhookSubscriptionConfiguration : IEntityTypeConfiguratio
         builder.Property(s => s.ProtectedSecret);
 
         // Native text[] (SPEC 2.4); mapped through the backing field because the property is read-only.
-        builder.Property(s => s.Events)
+        // Explicitly a primitive collection: EF Core 11 no longer infers that for IReadOnlyList<string>,
+        // and queries such as Events.Contains(type) would no longer translate.
+        builder.PrimitiveCollection(s => s.Events)
             .HasField("_events")
             .UsePropertyAccessMode(PropertyAccessMode.Field)
             .HasColumnType("text[]");
