@@ -11,6 +11,7 @@ using SoloCrm.Application.Features.Tasks;
 using SoloCrm.Application.Features.Timeline;
 using SoloCrm.Domain.Activities;
 using SoloCrm.Domain.Auditing;
+using SoloCrm.Domain.Enrichment;
 
 namespace SoloCrm.IntegrationTests.Features.Contacts;
 
@@ -45,6 +46,61 @@ public sealed class GdprHandlerTests(PostgresFixture postgres) : HandlerTest(pos
         export.AuditEntries.Should().Contain(a => a.EntityId == data.DeletedActivityId && a.Action == AuditAction.Deleted);
         export.AuditEntries.Should().Contain(a => a.EntityId == data.ContactId && a.Changes.Any(c => c.Field == "Tags"));
         export.AuditEntries.Should().NotContain(a => a.Changes.Any(c => c.New == "grace@example.test"));
+    }
+
+    [Fact]
+    public async Task Export_OrganizationWithEnrichment_ContainsOnlyAcceptedSuggestionsWithOrigin()
+    {
+        var data = await ArrangeContactWithHistoryAsync();
+        var otherOrganizationId = (await SendAsync<CreateOrganization.Command, CreateOrganization.Result>(
+            new CreateOrganization.Command("Andere GmbH"))).Value.Id;
+        var requestedAt = Time.GetUtcNow();
+        Time.Advance(TimeSpan.FromMinutes(5));
+        var acceptedId = (await AddSuggestionsAsync(
+            data.OrganizationId,
+            requestedAt,
+            (EnrichmentField.VatId, "DE123456789", x => x.Accept(Time.GetUtcNow())),
+            (EnrichmentField.Phone, "+49 30 1", x => x.Reject(Time.GetUtcNow())),
+            (EnrichmentField.Email, "info@example.test", null)))[0];
+        await AddSuggestionsAsync(otherOrganizationId, requestedAt, (EnrichmentField.VatId, "DE999", x => x.Accept(Time.GetUtcNow())));
+
+        var export = (await QueryAsync<ExportContactData.Query, ExportContactData.Result>(new ExportContactData.Query(data.ContactId))).Value;
+
+        var enrichment = export.Enrichments.Should().ContainSingle().Subject;
+        enrichment.SuggestionId.Should().Be(acceptedId);
+        enrichment.OrganizationId.Should().Be(data.OrganizationId);
+        enrichment.Field.Should().Be(EnrichmentField.VatId);
+        enrichment.Value.Should().Be("DE123456789");
+        enrichment.SourceUrls.Should().Equal("https://quelle.test/impressum", "https://handelsregister.test/x");
+        enrichment.Confidence.Should().Be(0.8m);
+        enrichment.Provider.Should().Be("FoundryAgent");
+        enrichment.RequestedAt.Should().Be(requestedAt);
+        enrichment.AcceptedAt.Should().Be(Time.GetUtcNow());
+    }
+
+    [Fact]
+    public async Task Export_ContactWithoutOrganization_HasNoEnrichments()
+    {
+        var id = (await SendAsync<CreateContact.Command, CreateContact.Result>(new CreateContact.Command("Ada", "Lovelace"))).Value.Id;
+
+        var export = (await QueryAsync<ExportContactData.Query, ExportContactData.Result>(new ExportContactData.Query(id))).Value;
+
+        export.Enrichments.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task ToJson_Enrichments_WritesFieldAsNameAndTimesInUtc()
+    {
+        var data = await ArrangeContactWithHistoryAsync();
+        await AddSuggestionsAsync(data.OrganizationId, Time.GetUtcNow(), (EnrichmentField.LegalForm, "GmbH", x => x.Accept(Time.GetUtcNow())));
+        var export = (await QueryAsync<ExportContactData.Query, ExportContactData.Result>(new ExportContactData.Query(data.ContactId))).Value;
+
+        using var json = JsonDocument.Parse(ExportContactData.ToJson(export));
+
+        var entry = json.RootElement.GetProperty("enrichments")[0];
+        entry.GetProperty("field").GetString().Should().Be("legalForm");
+        entry.GetProperty("sourceUrls").GetArrayLength().Should().Be(2);
+        entry.GetProperty("acceptedAt").GetString().Should().EndWith("Z");
     }
 
     [Fact]
@@ -228,6 +284,26 @@ public sealed class GdprHandlerTests(PostgresFixture postgres) : HandlerTest(pos
         var taskId = (await SendAsync<CreateTask.Command, CreateTask.Result>(new CreateTask.Command("Ada zurückrufen", ContactId: contactId))).Value.Id;
 
         return new History(contactId, organizationId, opportunityId, [call, note], deleted, taskId);
+    }
+
+    /// <summary>One request per organization (at most one is active) with one suggestion per entry.</summary>
+    private async Task<IReadOnlyList<Guid>> AddSuggestionsAsync(
+        Guid organizationId, DateTimeOffset requestedAt, params (EnrichmentField Field, string Value, Action<EnrichmentSuggestion>? Decide)[] entries)
+    {
+        var request = EnrichmentRequest.Create(EnrichmentTargetType.Organization, organizationId, "FoundryAgent", requestedAt);
+        var suggestions = entries.Select(e =>
+        {
+            var suggestion = EnrichmentSuggestion.Create(
+                request.Id, e.Field, e.Value, null, ["https://quelle.test/impressum", "https://handelsregister.test/x"], 0.8m);
+            e.Decide?.Invoke(suggestion);
+            return suggestion;
+        }).ToList();
+
+        await using var db = OpenDb();
+        db.EnrichmentRequests.Add(request);
+        db.EnrichmentSuggestions.AddRange(suggestions);
+        await db.SaveChangesAsync(Ct);
+        return suggestions.Select(x => x.Id).ToList();
     }
 
     private async Task<Guid> LogAsync(LogActivity.Command command) =>

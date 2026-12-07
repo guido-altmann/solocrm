@@ -104,5 +104,6 @@ public sealed class ContactGdprMenuTests : BunitContext
         [],
         [],
         [],
+        [],
         []);
 }

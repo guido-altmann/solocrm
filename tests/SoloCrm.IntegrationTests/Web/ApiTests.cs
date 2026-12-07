@@ -268,6 +268,7 @@ public sealed class ApiTests(PostgresFixture postgres) : IClassFixture<PostgresF
         export.GetProperty("formatVersion").GetInt32().Should().Be(1);
         export.GetProperty("contact").GetProperty("email").GetString().Should().Be("ada@example.test");
         export.GetProperty("auditEntries").GetArrayLength().Should().Be(1);
+        export.GetProperty("enrichments").GetArrayLength().Should().Be(0);
     }
 
     [Fact]

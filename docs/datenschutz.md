@@ -42,7 +42,7 @@ Der Knopf „Anreichern“ an einer Organisation sendet **nur Firmenname und Dom
 - **Websuche:** Die Suche des Agents läuft über Web IQ und fällt **nicht** unter den Auftragsverarbeitungsvertrag; sie kann die EU verlassen, Microsoft ist dafür eigener Verantwortlicher. Als Restrisiko akzeptiert, weil nur Firmenname und Domain in die Suche eingehen.
 - **Missbrauchsüberwachung:** Microsoft klassifiziert Prompts automatisch und speichert nur markierte Prompts und Antworten in der Region der Ressource. Firmennamen werden praktisch nie markiert.
 - **Keine Speicherung bei Microsoft gewollt:** Jeder Aufruf setzt `store: false`. Das ist beim ersten Lauf gegen den echten Agent zu prüfen.
-- **Herkunft:** Jeder angenommene Vorschlag hält Quelle, Zeitpunkt und Konfidenz fest. Die Aufnahme in die DSGVO-Auskunft ist noch offen (SOL-5).
+- **Herkunft:** Jeder angenommene Vorschlag hält Quelle, Zeitpunkt und Konfidenz fest. Die Auskunft (Abschnitt `enrichments`) gibt sie für die Organisation des Kontakts aus (SOL-5).
 - **Logs:** Es werden nur Ids und Zahlen protokolliert, nie Firmennamen, Antworten oder Quellen.
 
 ## Auskunft (Art. 15, US-19)
@@ -60,6 +60,7 @@ Inhalt (Format `formatVersion: 1`, camelCase, Zeitstempel in UTC als ISO 8601 mi
 | `activities` | alle Activities mit direktem Bezug zum Kontakt (Typ, Herkunft `origin`, bei importierten E-Mails Richtung `direction`, Zeitpunkt, Betreff, Text, verknüpfte Organisation/Anfrage) |
 | `tasks` | alle Aufgaben mit direktem Bezug (Titel, Fälligkeit, erledigt am) |
 | `opportunities` | Anfragen mit dem Kontakt als Ansprechpartner: Titel, Phase, Status, Rolle (`primaryContact`) |
+| `enrichments` | Herkunft angereicherter Daten der Organisation des Kontakts (Art. 14): nur angenommene Vorschläge mit Feld, Wert, Quell-URLs, Konfidenz, Anbieter, Anfragezeitpunkt und Annahmezeitpunkt; leer ohne Organisation |
 | `auditEntries` | Änderungsprotokoll des Kontakts sowie seiner Activities und Tasks, auch bereits gelöschter |
 
 Activities einer Anfrage ohne direkten Bezug zum Kontakt gehören nicht dazu (`docs/iterations/06-dsgvo-und-politur.md`, Entscheidung 1; die folgenden Entscheidungen beziehen sich auf dieselbe Datei).
