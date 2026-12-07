@@ -70,8 +70,22 @@ public static class EmailDomain
         && (domain.Equals(websiteHost, StringComparison.OrdinalIgnoreCase)
             || domain.EndsWith("." + websiteHost, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>The website of a new organization: <c>https://</c> plus the domain.</summary>
-    public static string WebsiteOf(string domain) => $"https://{domain}";
+    /// <summary>
+    /// The domain without subdomains: the label before the public suffix plus the suffix („mail.acme.de“ → „acme.de“,
+    /// „de.acme.co.uk“ → „acme.co.uk“). A new organization gets it as website, so that later addresses of the root
+    /// domain and of other subdomains match too.
+    /// </summary>
+    public static string RegistrableDomain(string domain)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(domain);
+
+        var labels = domain.Split('.', StringSplitOptions.RemoveEmptyEntries);
+        var suffixLength = SuffixLength(labels);
+        return labels.Length > suffixLength ? string.Join('.', labels[^(suffixLength + 1)..]) : domain;
+    }
+
+    /// <summary>The website of a new organization: <c>https://</c> plus the registrable domain.</summary>
+    public static string WebsiteOf(string domain) => $"https://{RegistrableDomain(domain)}";
 
     /// <summary>
     /// A readable name from the domain: the label before the public suffix, hyphens as spaces, every word capitalized
@@ -81,16 +95,22 @@ public static class EmailDomain
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(domain);
 
-        var labels = domain.Split('.', StringSplitOptions.RemoveEmptyEntries);
-        var suffixLength = labels.Length >= 3 && TwoPartSuffixes.Contains(string.Join('.', labels[^2..])) ? 2 : 1;
-        var label = labels.Length > suffixLength ? labels[^(suffixLength + 1)] : labels[0];
-        label = ToUnicode(label);
+        var registrable = RegistrableDomain(domain);
+        var label = ToUnicode(registrable.Split('.')[0]);
 
         var words = label.Split(['-', '_'], StringSplitOptions.RemoveEmptyEntries)
             .Select(w => char.ToUpper(w[0], CultureInfo.InvariantCulture) + w[1..]);
         var name = string.Join(' ', words);
-        return name.Length == 0 ? domain : name;
+        if (name.Length == 0)
+        {
+            name = registrable;
+        }
+
+        return name.Length > Organization.NameMaxLength ? name[..Organization.NameMaxLength] : name;
     }
+
+    private static int SuffixLength(string[] labels) =>
+        labels.Length >= 3 && TwoPartSuffixes.Contains(string.Join('.', labels[^2..])) ? 2 : 1;
 
     private static string? HostOf(string domain)
     {

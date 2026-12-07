@@ -14,6 +14,8 @@ public static class SuggestOrganizationFromEmail
     /// <param name="Suggestion"><c>null</c> if the address has no company domain.</param>
     public sealed record Result(Suggestion? Suggestion);
 
+    /// <param name="Domain">The e-mail domain for an existing organization; for a new one the registrable domain that
+    /// becomes its website.</param>
     /// <param name="ExistingId">The organization that would be assigned; <c>null</c> if <paramref name="Name"/> would be created.</param>
     public sealed record Suggestion(string Domain, string Name, Guid? ExistingId, bool IsArchived);
 
@@ -29,7 +31,7 @@ public static class SuggestOrganizationFromEmail
             await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
             var existing = await ContactRules.FindOrganizationByEmailDomainAsync(db, domain, cancellationToken);
             return new Result(existing is null
-                ? new Suggestion(domain, EmailDomain.DeriveOrganizationName(domain), null, false)
+                ? new Suggestion(EmailDomain.RegistrableDomain(domain), EmailDomain.DeriveOrganizationName(domain), null, false)
                 : new Suggestion(domain, existing.Name, existing.Id, existing.IsArchived));
         }
     }

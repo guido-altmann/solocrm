@@ -195,6 +195,24 @@ public sealed class ContactDialogTests : BunitContext
     }
 
     [Fact]
+    public async Task Submit_EmailChangedDuringTypingPause_DoesNotSendFlag()
+    {
+        Suggest("ada@acme.de", new SuggestOrganizationFromEmail.Suggestion("acme.de", "Acme", null, false));
+        _create.Handle(Arg.Any<CreateContact.Command>(), Arg.Any<CancellationToken>())
+            .Returns(Result<CreateContact.Result>.Success(new CreateContact.Result(Guid.CreateVersion7())));
+        var (provider, _) = await OpenDialogAsync(null);
+        provider.Find("input[type=email]").Input("ada@acme.de");
+        provider.WaitForAssertion(() => provider.Find("[data-testid=domain-organization]").Should().NotBeNull());
+
+        provider.Find("input[type=email]").Input("ada@acme-consulting.de");
+        await provider.Find("form").SubmitAsync();
+
+        await _create.Received(1).Handle(
+            Arg.Is<CreateContact.Command>(c => c.Email == "ada@acme-consulting.de" && !c.OrganizationFromEmailDomain),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task EmailInput_FreeMail_OffersNothing()
     {
         var (provider, _) = await OpenDialogAsync(null);

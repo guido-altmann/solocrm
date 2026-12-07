@@ -8,7 +8,7 @@ using static SoloCrm.Application.Features.Contacts.CreateContact;
 namespace SoloCrm.IntegrationTests.Features.Contacts;
 
 /// <summary>SOL-47: the organization of the e-mail domain, with the enrichment agent configured.</summary>
-public class OrganizationFromEmailTests(PostgresFixture postgres) : HandlerTest(postgres)
+public sealed class OrganizationFromEmailTests(PostgresFixture postgres) : HandlerTest(postgres)
 {
     protected override IReadOnlyDictionary<string, string?> Settings { get; } = new Dictionary<string, string?>
     {
@@ -78,6 +78,31 @@ public class OrganizationFromEmailTests(PostgresFixture postgres) : HandlerTest(
         (await db.Organizations.CountAsync(Ct)).Should().Be(1);
         (await db.EnrichmentRequests.AnyAsync(Ct)).Should().BeFalse();
         (await db.Contacts.SingleAsync(Ct)).OrganizationId.Should().Be(existing.Id);
+    }
+
+    [Fact]
+    public async Task Handle_SubdomainAddress_CreatesOrganizationForTheRegistrableDomain()
+    {
+        var first = await CreateAsync("anna@de.acme.com");
+        var second = await SendAsync<Command, Result>(new Command(
+            "Ben", "Meyer", "ben@acme.com", OrganizationFromEmailDomain: true));
+
+        first.Value.DomainOrganization!.Created.Should().BeTrue();
+        second.Value.DomainOrganization.Should().Be(
+            new DomainOrganization(first.Value.DomainOrganization.Id, "Acme", Created: false, DomainEnrichment.NotRequested));
+        await using var db = OpenDb();
+        (await db.Organizations.SingleAsync(Ct)).Website.Should().Be("https://acme.com");
+    }
+
+    [Fact]
+    public async Task Handle_OnlyArchivedMatch_AssignsItAndReportsIt()
+    {
+        var archived = await AddOrganizationAsync("Acme alt", "https://acme.de", archived: true);
+
+        var result = await CreateAsync("anna@acme.de");
+
+        result.Value.DomainOrganization.Should().Be(
+            new DomainOrganization(archived.Id, "Acme alt", Created: false, DomainEnrichment.NotRequested, IsArchived: true));
     }
 
     [Fact]
@@ -160,6 +185,15 @@ public class OrganizationFromEmailTests(PostgresFixture postgres) : HandlerTest(
     }
 
     [Fact]
+    public async Task Suggest_UnknownSubdomain_ProposesTheRegistrableDomain()
+    {
+        var result = await QueryAsync<SuggestOrganizationFromEmail.Query, SuggestOrganizationFromEmail.Result>(
+            new SuggestOrganizationFromEmail.Query("anna@mail.acme.de"));
+
+        result.Value.Suggestion.Should().Be(new SuggestOrganizationFromEmail.Suggestion("acme.de", "Acme", null, false));
+    }
+
+    [Fact]
     public async Task Suggest_KnownDomain_ProposesExistingOrganization()
     {
         var existing = await AddOrganizationAsync("ACME GmbH", "https://acme.de", archived: true);
@@ -184,7 +218,7 @@ public class OrganizationFromEmailTests(PostgresFixture postgres) : HandlerTest(
 }
 
 /// <summary>SOL-47 without the agent: the organization is created anyway.</summary>
-public class OrganizationFromEmailWithoutAgentTests(PostgresFixture postgres) : HandlerTest(postgres)
+public sealed class OrganizationFromEmailWithoutAgentTests(PostgresFixture postgres) : HandlerTest(postgres)
 {
     [Fact]
     public async Task Handle_EnrichmentNotConfigured_CreatesOrganizationWithoutEnrichment()

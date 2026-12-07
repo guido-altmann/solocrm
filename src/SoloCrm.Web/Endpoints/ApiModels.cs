@@ -56,7 +56,8 @@ public sealed record ContactDetail(
 /// Only in the response to <c>POST /contacts</c> with <c>organizationFromEmailDomain</c>: the organization of the e-mail
 /// domain that was assigned or created, and whether its enrichment was queued (SOL-47).
 /// </summary>
-public sealed record DomainOrganizationResponse(Guid Id, string Name, bool Created, DomainOrganizationEnrichment Enrichment);
+/// <param name="IsArchived">An existing organization is assigned even if archived, when no active one matches.</param>
+public sealed record DomainOrganizationResponse(Guid Id, string Name, bool Created, bool IsArchived, DomainOrganizationEnrichment Enrichment);
 
 public enum DomainOrganizationEnrichment
 {

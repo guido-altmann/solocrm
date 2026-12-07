@@ -217,6 +217,7 @@ internal static class ContactEndpoints
                 organization.Id,
                 organization.Name,
                 organization.Created,
+                organization.IsArchived,
                 organization.Enrichment switch
                 {
                     CreateContact.DomainEnrichment.Requested => DomainOrganizationEnrichment.Requested,

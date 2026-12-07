@@ -74,6 +74,33 @@ public sealed class EmailDomainTests
         EmailDomain.BelongsTo(domain, websiteHost).Should().Be(expected);
     }
 
+    [Theory]
+    [InlineData("acme.de", "acme.de")]
+    [InlineData("mail.acme.de", "acme.de")]
+    [InlineData("de.acme.co.uk", "acme.co.uk")]
+    [InlineData("acme.co.uk", "acme.co.uk")]
+    public void RegistrableDomain_Domain_DropsSubdomains(string domain, string expected)
+    {
+        EmailDomain.RegistrableDomain(domain).Should().Be(expected);
+    }
+
+    [Fact]
+    public void WebsiteOf_Subdomain_UsesRegistrableDomain()
+    {
+        EmailDomain.WebsiteOf("de.acme.com").Should().Be("https://acme.com");
+    }
+
+    [Fact]
+    public void DeriveOrganizationName_LabelWithoutWords_FallsBackToTheDomainWithinTheMaximumLength()
+    {
+        var domain = string.Join('.', Enumerable.Repeat(new string('a', 60), 4)) + ".---.de";
+
+        var name = EmailDomain.DeriveOrganizationName(domain);
+
+        name.Should().Be("---.de");
+        name.Length.Should().BeLessThanOrEqualTo(Organization.NameMaxLength);
+    }
+
     [Fact]
     public void WebsiteOf_Domain_IsNormalizedWebsite()
     {

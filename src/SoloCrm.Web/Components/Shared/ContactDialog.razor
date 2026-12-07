@@ -110,6 +110,7 @@
     // Not edited here (quick dialog); kept so that saving does not clear it.
     private AddressData? _address;
     private SuggestOrganizationFromEmail.Suggestion? _domainSuggestion;
+    private string? _suggestedFor;
     private CancellationTokenSource? _suggestion;
     private bool _useDomainOrganization = true;
     private bool _showDetails;
@@ -171,7 +172,15 @@
         }
 
         _domainSuggestion = suggestion;
+        _suggestedFor = _email;
     }
+
+    /// <summary>
+    /// Only what the user saw: if the e-mail changed after the last lookup (Enter during the typing pause), the ticked box
+    /// belonged to another domain, so nothing is created.
+    /// </summary>
+    private bool UseDomainOrganization =>
+        ShowDomainSuggestion && _useDomainOrganization && string.Equals(_suggestedFor, _email, StringComparison.Ordinal);
 
     protected override async Task OnInitializedAsync()
     {
@@ -216,7 +225,7 @@
                 : (await CreateContactHandler.Handle(
                         new CreateContact.Command(_firstName, _lastName, _email, _phone, _jobTitle, _linkedInUrl,
                             organizationId, newOrganizationName, _source,
-                            OrganizationFromEmailDomain: ShowDomainSuggestion && _useDomainOrganization),
+                            OrganizationFromEmailDomain: UseDomainOrganization),
                         CancellationToken.None))
                     .Match(
                         r =>
@@ -245,6 +254,7 @@
         var message = organization switch
         {
             null => null,
+            { Created: false, IsArchived: true } => $"Archivierte Organisation „{organization.Name}“ zugeordnet.",
             { Created: false } => $"Organisation „{organization.Name}“ zugeordnet.",
             { Enrichment: CreateContact.DomainEnrichment.Requested } => $"Organisation „{organization.Name}“ angelegt, die Anreicherung läuft.",
             { Enrichment: CreateContact.DomainEnrichment.DailyLimitReached } =>

@@ -37,7 +37,8 @@ public static class CreateContact
     public sealed record Result(Guid Id, DomainOrganization? DomainOrganization = null);
 
     /// <summary>The organization of the e-mail domain and whether it was enriched.</summary>
-    public sealed record DomainOrganization(Guid Id, string Name, bool Created, DomainEnrichment Enrichment);
+    /// <param name="IsArchived">Only an existing organization can be archived: one is assigned when no active one matches.</param>
+    public sealed record DomainOrganization(Guid Id, string Name, bool Created, DomainEnrichment Enrichment, bool IsArchived = false);
 
     public enum DomainEnrichment
     {
@@ -112,7 +113,7 @@ public static class CreateContact
         }
 
         /// <summary>
-        /// Assigns the organization of the e-mail domain, or adds a new one with the domain as website and its enrichment
+        /// Assigns the organization of the e-mail domain, or adds a new one with the registrable domain as website and its enrichment
         /// request to <paramref name="db"/>, so both are saved together with the contact.
         /// </summary>
         private async Task<DomainOrganization?> ResolveDomainOrganizationAsync(
@@ -127,7 +128,7 @@ public static class CreateContact
 
             if (await ContactRules.FindOrganizationByEmailDomainAsync(db, domain, cancellationToken) is { } existing)
             {
-                return new DomainOrganization(existing.Id, existing.Name, Created: false, DomainEnrichment.NotRequested);
+                return new DomainOrganization(existing.Id, existing.Name, Created: false, DomainEnrichment.NotRequested, existing.IsArchived);
             }
 
             var organization = Organization.Create(

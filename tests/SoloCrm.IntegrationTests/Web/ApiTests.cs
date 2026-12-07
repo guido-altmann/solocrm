@@ -147,6 +147,7 @@ public sealed class ApiTests(PostgresFixture postgres) : IClassFixture<PostgresF
         var domainOrganization = ada.GetProperty("domainOrganization");
         domainOrganization.GetProperty("id").GetGuid().Should().Be(ada.GetProperty("organizationId").GetGuid());
         domainOrganization.GetProperty("created").GetBoolean().Should().BeTrue();
+        domainOrganization.GetProperty("isArchived").GetBoolean().Should().BeFalse();
         domainOrganization.GetProperty("enrichment").GetString().Should().Be("NotConfigured", "the test host has no agent");
 
         var fetched = await ReadAsync(await client.GetAsync($"/api/v1/contacts/{ada.GetProperty("id").GetGuid()}", Ct));
