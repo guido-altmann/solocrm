@@ -18,6 +18,7 @@ public static class EnrichmentValues
         EnrichmentField.ManagingDirectors => "Geschäftsführung",
         EnrichmentField.VatId => "USt-IdNr.",
         EnrichmentField.CompanyProfile => "Firmenprofil",
+        EnrichmentField.Name => "Name",
         _ => field.ToString(),
     };
 
@@ -41,6 +42,7 @@ public static class EnrichmentValues
 
         return field switch
         {
+            EnrichmentField.Name => organization.Name,
             EnrichmentField.Address => EnrichmentAddress.FromAddress(organization.Address)?.ToJson(),
             EnrichmentField.Phone => organization.Phone,
             EnrichmentField.Email => organization.Email,

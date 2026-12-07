@@ -35,14 +35,14 @@ Externe Empfänger: die selbst konfigurierten Webhook-Ziele (z. B. n8n). Sie erh
 
 ## Anreicherung mit öffentlichen Daten (ADR-016)
 
-Der Knopf „Anreichern“ an einer Organisation sendet **nur Firmenname und Domain** an einen Agent im Azure AI Foundry Agent Service. Keine Notizen, Kontakte oder sonstigen CRM-Daten verlassen das System. Die Antwort sind Vorschläge mit Quellen; übernommen wird nur, was du bestätigst.
+Der Knopf „Anreichern“ an einer Organisation sendet **nur Firmenname und Domain** an einen Agent im Azure AI Foundry Agent Service. Keine Notizen, Kontakte oder sonstigen CRM-Daten verlassen das System. Dasselbe gilt, wenn beim Anlegen eines Kontakts die Organisation aus der E-Mail-Domain angelegt und angereichert wird (SOL-47): Gesendet werden der aus der Domain abgeleitete Firmenname und die Domain, nie die E-Mail-Adresse oder der Name des Kontakts. Freemail-Domains werden dafür nicht verwendet. Die Antwort sind Vorschläge mit Quellen; übernommen wird nur, was du bestätigst.
 
 - **Dritterhebung (Art. 14):** Die Daten stammen aus öffentlichen Quellen, nicht von den Betroffenen. Es geht überwiegend um Firmendaten. Personenbezug entsteht vor allem bei Geschäftsführern im Impressum. Rechtsgrundlage ist das berechtigte Interesse (Art. 6 Abs. 1 lit. f); die Informationspflicht ist im Einzelfall zu beachten.
 - **Auftragsverarbeitung:** Microsoft verarbeitet Agent und Modell als Auftragsverarbeiter. Der Standort (z. B. Germany West Central) hängt von der Konfiguration in Foundry ab und liegt in der Verantwortung des Betreibers.
 - **Websuche:** Die Suche des Agents läuft über Web IQ und fällt **nicht** unter den Auftragsverarbeitungsvertrag; sie kann die EU verlassen, Microsoft ist dafür eigener Verantwortlicher. Als Restrisiko akzeptiert, weil nur Firmenname und Domain in die Suche eingehen.
 - **Missbrauchsüberwachung:** Microsoft klassifiziert Prompts automatisch und speichert nur markierte Prompts und Antworten in der Region der Ressource. Firmennamen werden praktisch nie markiert.
 - **Keine Speicherung bei Microsoft gewollt:** Jeder Aufruf setzt `store: false`. Das ist beim ersten Lauf gegen den echten Agent zu prüfen.
-- **Herkunft:** Jeder angenommene Vorschlag hält Quelle, Zeitpunkt und Konfidenz fest. Die Aufnahme in die DSGVO-Auskunft ist noch offen (SOL-5).
+- **Herkunft:** Jeder angenommene Vorschlag hält Quelle, Zeitpunkt und Konfidenz fest. Die Auskunft (Abschnitt `enrichments`) gibt sie für die Organisation des Kontakts aus (SOL-5).
 - **Logs:** Es werden nur Ids und Zahlen protokolliert, nie Firmennamen, Antworten oder Quellen.
 
 ## Auskunft (Art. 15, US-19)
@@ -60,6 +60,7 @@ Inhalt (Format `formatVersion: 1`, camelCase, Zeitstempel in UTC als ISO 8601 mi
 | `activities` | alle Activities mit direktem Bezug zum Kontakt (Typ, Herkunft `origin`, bei importierten E-Mails Richtung `direction`, Zeitpunkt, Betreff, Text, verknüpfte Organisation/Anfrage) |
 | `tasks` | alle Aufgaben mit direktem Bezug (Titel, Fälligkeit, erledigt am) |
 | `opportunities` | Anfragen mit dem Kontakt als Ansprechpartner: Titel, Phase, Status, Rolle (`primaryContact`) |
+| `enrichments` | Herkunft angereicherter Daten der Organisation des Kontakts (Art. 14): nur angenommene Vorschläge mit Feld, Wert, Quell-URLs, Konfidenz, Anbieter, Anfragezeitpunkt und Annahmezeitpunkt; leer ohne Organisation |
 | `auditEntries` | Änderungsprotokoll des Kontakts sowie seiner Activities und Tasks, auch bereits gelöschter |
 
 Activities einer Anfrage ohne direkten Bezug zum Kontakt gehören nicht dazu (`docs/iterations/06-dsgvo-und-politur.md`, Entscheidung 1; die folgenden Entscheidungen beziehen sich auf dieselbe Datei).

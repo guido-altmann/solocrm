@@ -6,6 +6,10 @@
 @inject ICommandHandler<CreateContact.Command, CreateContact.Result> CreateContactHandler
 @inject ICommandHandler<UpdateContact.Command, UpdateContact.Result> UpdateContactHandler
 @inject IQueryHandler<GetContact.Query, GetContact.Result> GetContactHandler
+@inject IQueryHandler<SuggestOrganizationFromEmail.Query, SuggestOrganizationFromEmail.Result> SuggestOrganizationHandler
+@inject IEnrichmentAvailability EnrichmentAvailability
+@inject ISnackbar Snackbar
+@implements IDisposable
 
 <form @onsubmit="SaveAsync">
     <MudDialog>
@@ -25,13 +29,20 @@
                                   MaxLength="@Contact.LastNameMaxLength"
                                   Error="@_errors.Has(nameof(IContactFields.LastName))"
                                   ErrorText="@_errors.Text(nameof(IContactFields.LastName))" />
-                    <MudTextField @bind-Value="_email" Label="E-Mail" InputType="InputType.Email" Immediate="true"
-                                  MaxLength="@Contact.EmailMaxLength"
+                    <MudTextField @bind-Value="_email" @bind-Value:after="EmailChangedAsync" Label="E-Mail"
+                                  InputType="InputType.Email" Immediate="true" MaxLength="@Contact.EmailMaxLength"
                                   Error="@_errors.Has(nameof(IContactFields.Email))"
                                   ErrorText="@_errors.Text(nameof(IContactFields.Email))" />
                     <OrganizationAutocomplete @bind-Value="_organization" AllowCreate="true"
                                               Error="@HasOrganizationError"
                                               ErrorText="@OrganizationErrorText" />
+                    @if (ShowDomainSuggestion)
+                    {
+                        <div data-testid="domain-organization">
+                            <MudCheckBox T="bool" @bind-Value="_useDomainOrganization" Dense="true" Color="Color.Primary"
+                                         Label="@DomainSuggestionLabel" />
+                        </div>
+                    }
                     @if (_showDetails)
                     {
                         <MudTextField @bind-Value="_phone" Label="Telefon" InputType="InputType.Telephone" Immediate="true"
@@ -98,6 +109,10 @@
 
     // Not edited here (quick dialog); kept so that saving does not clear it.
     private AddressData? _address;
+    private SuggestOrganizationFromEmail.Suggestion? _domainSuggestion;
+    private string? _suggestedFor;
+    private CancellationTokenSource? _suggestion;
+    private bool _useDomainOrganization = true;
     private bool _showDetails;
     private bool _loading;
     private bool _saving;
@@ -107,6 +122,65 @@
 
     private string? OrganizationErrorText =>
         _errors.Text(nameof(IContactFields.OrganizationId)) ?? _errors.Text(nameof(IContactFields.NewOrganizationName));
+
+    /// <summary>Only when creating, and only while no organization is chosen (SOL-47).</summary>
+    private bool ShowDomainSuggestion => ContactId is null && _organization is null && _domainSuggestion is not null;
+
+    private string DomainSuggestionLabel => _domainSuggestion switch
+    {
+        { ExistingId: not null, IsArchived: true } s => $"Archivierte Organisation „{s.Name}“ zuordnen ({s.Domain})",
+        { ExistingId: not null } s => $"Organisation „{s.Name}“ zuordnen ({s.Domain})",
+        { } s when EnrichmentAvailability.IsAvailable => $"Organisation „{s.Name}“ aus {s.Domain} anlegen und anreichern",
+        { } s => $"Organisation „{s.Name}“ aus {s.Domain} anlegen",
+        null => "",
+    };
+
+    /// <summary>
+    /// Looks up the organization of the e-mail domain once typing pauses. Only the lookup waits; the value itself is
+    /// bound immediately, so a quick Enter still saves it.
+    /// </summary>
+    private async Task EmailChangedAsync()
+    {
+        if (ContactId is not null)
+        {
+            return;
+        }
+
+        _suggestion?.Cancel();
+        _suggestion?.Dispose();
+        _suggestion = new CancellationTokenSource();
+        var cancellationToken = _suggestion.Token;
+        try
+        {
+            await Task.Delay(TimeSpan.FromMilliseconds(300), cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        var result = await SuggestOrganizationHandler.Handle(new SuggestOrganizationFromEmail.Query(_email), cancellationToken);
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        var suggestion = result.IsSuccess ? result.Value.Suggestion : null;
+        if (suggestion?.Domain != _domainSuggestion?.Domain)
+        {
+            _useDomainOrganization = true;
+        }
+
+        _domainSuggestion = suggestion;
+        _suggestedFor = _email;
+    }
+
+    /// <summary>
+    /// Only what the user saw: if the e-mail changed after the last lookup (Enter during the typing pause), the ticked box
+    /// belonged to another domain, so nothing is created.
+    /// </summary>
+    private bool UseDomainOrganization =>
+        ShowDomainSuggestion && _useDomainOrganization && string.Equals(_suggestedFor, _email, StringComparison.Ordinal);
 
     protected override async Task OnInitializedAsync()
     {
@@ -150,9 +224,16 @@
                     .Match(r => Result<Guid>.Success(r.Id), Result<Guid>.Failure)
                 : (await CreateContactHandler.Handle(
                         new CreateContact.Command(_firstName, _lastName, _email, _phone, _jobTitle, _linkedInUrl,
-                            organizationId, newOrganizationName, _source),
+                            organizationId, newOrganizationName, _source,
+                            OrganizationFromEmailDomain: UseDomainOrganization),
                         CancellationToken.None))
-                    .Match(r => Result<Guid>.Success(r.Id), Result<Guid>.Failure);
+                    .Match(
+                        r =>
+                        {
+                            ReportDomainOrganization(r.DomainOrganization);
+                            return Result<Guid>.Success(r.Id);
+                        },
+                        Result<Guid>.Failure);
 
             if (result.IsSuccess)
             {
@@ -168,5 +249,29 @@
         }
     }
 
+    private void ReportDomainOrganization(CreateContact.DomainOrganization? organization)
+    {
+        var message = organization switch
+        {
+            null => null,
+            { Created: false, IsArchived: true } => $"Archivierte Organisation „{organization.Name}“ zugeordnet.",
+            { Created: false } => $"Organisation „{organization.Name}“ zugeordnet.",
+            { Enrichment: CreateContact.DomainEnrichment.Requested } => $"Organisation „{organization.Name}“ angelegt, die Anreicherung läuft.",
+            { Enrichment: CreateContact.DomainEnrichment.DailyLimitReached } =>
+                $"Organisation „{organization.Name}“ angelegt. Das Tageslimit für Anreicherungen ist erreicht, bitte später von Hand anreichern.",
+            _ => $"Organisation „{organization.Name}“ angelegt.",
+        };
+        if (message is not null)
+        {
+            Snackbar.Add(message, Severity.Info);
+        }
+    }
+
     private void Cancel() => MudDialog.Cancel();
+
+    public void Dispose()
+    {
+        _suggestion?.Cancel();
+        _suggestion?.Dispose();
+    }
 }

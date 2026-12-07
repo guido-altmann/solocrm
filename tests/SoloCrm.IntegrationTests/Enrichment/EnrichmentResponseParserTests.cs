@@ -39,6 +39,16 @@ public sealed class EnrichmentResponseParserTests
     }
 
     [Fact]
+    public void Parse_Name_ReturnsTheOfficialName()
+    {
+        var parsed = Parse(Answer(("name", Field(" Beispiel Consulting GmbH ", 0.95m, Imprint))));
+
+        var name = parsed.Suggestions.Should().ContainSingle().Which;
+        name.Field.Should().Be(EnrichmentField.Name);
+        name.Value.Should().Be("Beispiel Consulting GmbH");
+    }
+
+    [Fact]
     public void Parse_AnswerInACodeFence_IsAccepted()
     {
         var text = "```json\n" + Answer(("email", Field("info@example.test", 1m, Imprint))).ToJsonString() + "\n```";

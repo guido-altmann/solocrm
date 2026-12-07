@@ -12,6 +12,7 @@ internal static class EnrichmentSchema
     /// <summary>JSON property name of each field in the answer.</summary>
     public static readonly IReadOnlyDictionary<string, EnrichmentField> Fields = new Dictionary<string, EnrichmentField>
     {
+        ["name"] = EnrichmentField.Name,
         ["address"] = EnrichmentField.Address,
         ["phone"] = EnrichmentField.Phone,
         ["email"] = EnrichmentField.Email,
@@ -33,8 +34,9 @@ internal static class EnrichmentSchema
         {
           "type": "object",
           "additionalProperties": false,
-          "required": ["address", "phone", "email", "legalForm", "registerCourt", "registerNumber", "managingDirectors", "vatId", "companyProfile"],
+          "required": ["name", "address", "phone", "email", "legalForm", "registerCourt", "registerNumber", "managingDirectors", "vatId", "companyProfile"],
           "properties": {
+            "name": { "$ref": "#/$defs/text" },
             "address": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/address" }] },
             "phone": { "$ref": "#/$defs/text" },
             "email": { "$ref": "#/$defs/text" },
@@ -106,6 +108,7 @@ internal static class EnrichmentSchema
             - Ist ein Wert nicht belegt, setze das ganze Feld auf null. Erfinde nichts.
             - sourceUrls enthält nur Seiten, die du für den Wert tatsächlich gefunden und gelesen hast (http oder https).
             - confidence ist deine Sicherheit von 0 bis 1.
+            - name ist der vollständige Firmenname laut Impressum oder Handelsregister, einschließlich Rechtsform (z. B. „Beispiel Consulting GmbH“).
             - address.countryCode ist ein ISO-3166-1-Alpha-2-Code, z. B. DE.
             - managingDirectors ist eine kommagetrennte Liste der Geschäftsführer.
             - companyProfile ist Markdown: Branche, Größe, Leistungen, Gründungsjahr und eine Kurzbeschreibung, soweit belegt. Nenne die Quellen nicht im Text, sie stehen in sourceUrls.

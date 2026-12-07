@@ -76,16 +76,23 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (firstRender)
+        try
         {
-            await _input.FocusAsync();
-            _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/command-palette.js");
-            await _module.InvokeVoidAsync("init", _input);
+            if (firstRender)
+            {
+                await _input.FocusAsync();
+                _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/command-palette.js");
+                await _module.InvokeVoidAsync("init", _input);
+            }
+            else if (_reveal && _module is not null && ActiveId is { } id)
+            {
+                _reveal = false;
+                await _module.InvokeVoidAsync("reveal", id);
+            }
         }
-        else if (_reveal && _module is not null && ActiveId is { } id)
+        catch (JSDisconnectedException)
         {
-            _reveal = false;
-            await _module.InvokeVoidAsync("reveal", id);
+            // Circuit is gone; nothing left to focus or scroll.
         }
     }
 

@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using SoloCrm.Application.Features.Tags;
 using SoloCrm.Domain.Activities;
 using SoloCrm.Domain.Common;
@@ -48,10 +49,29 @@ public sealed record ContactDetail(
     string? City,
     string? Region,
     string? CountryCode,
-    IReadOnlyList<TagResponse> Tags);
+    IReadOnlyList<TagResponse> Tags,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DomainOrganizationResponse? DomainOrganization = null);
+
+/// <summary>
+/// Only in the response to <c>POST /contacts</c> with <c>organizationFromEmailDomain</c>: the organization of the e-mail
+/// domain that was assigned or created, and whether its enrichment was queued (SOL-47).
+/// </summary>
+/// <param name="IsArchived">An existing organization is assigned even if archived, when no active one matches.</param>
+public sealed record DomainOrganizationResponse(Guid Id, string Name, bool Created, bool IsArchived, DomainOrganizationEnrichment Enrichment);
+
+public enum DomainOrganizationEnrichment
+{
+    /// <summary>An existing organization was assigned.</summary>
+    NotRequested,
+    Requested,
+    NotConfigured,
+    DailyLimitReached,
+}
 
 /// <param name="OrganizationName">Uses the organization with this name (case-insensitive) or creates it; ignored when
 /// <paramref name="OrganizationId"/> is set.</param>
+/// <param name="OrganizationFromEmailDomain">Without organization id and name: assigns the organization whose website
+/// matches the e-mail domain, or creates it and queues its enrichment (SOL-47). Free-mail domains are ignored.</param>
 public sealed record CreateContactRequest(
     string? FirstName,
     string? LastName,
@@ -67,7 +87,8 @@ public sealed record CreateContactRequest(
     string? PostalCode = null,
     string? City = null,
     string? Region = null,
-    string? CountryCode = null);
+    string? CountryCode = null,
+    bool OrganizationFromEmailDomain = false);
 
 public sealed record OrganizationListItem(
     Guid Id,

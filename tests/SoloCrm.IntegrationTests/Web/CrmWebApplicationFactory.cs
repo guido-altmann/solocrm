@@ -52,6 +52,10 @@ public sealed class CrmWebApplicationFactory(string connectionString, string? ad
         // Tests drive the outbox processor directly; the background service would race with them.
         builder.UseSetting("Outbox:Enabled", "false");
         builder.UseSetting("Nextcloud:Enabled", "false");
+        // Never call the real Foundry agent from tests, even if local user secrets configure it (SOL-47).
+        builder.UseSetting("Enrichment:Enabled", "false");
+        builder.UseSetting("Ai:ProjectEndpoint", "");
+        builder.UseSetting("Ai:AgentName", "");
         // Explicit values (also when empty) so local user secrets never leak into tests.
         builder.UseSetting("Admin:Email", adminEmail ?? "");
         builder.UseSetting("Admin:InitialPassword", adminPassword ?? "");
