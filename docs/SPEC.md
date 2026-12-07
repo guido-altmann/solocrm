@@ -576,7 +576,7 @@ public static class CreateContact
 
 ### 7.6 Deployment (Coolify)
 - **Image:** Multi-Stage-Dockerfile (`sdk` → `aspnet`, non-root, Port 8080), gebaut in GitHub Actions (nur nach grünem CI auf `main`) und nach GHCR gepusht; Coolify zieht das Image, ausgelöst per Deploy-Webhook.
-- **Versionierung:** `GitVersion.MsBuild` berechnet die Version aus den Git-Tags (Format `1.12.0`, ohne Präfix; `GitVersion.yml`). Der Docker-Build hat kein `.git`: `docker.yml` berechnet die Version und übergibt sie als Build-Arg `APP_VERSION` (ohne Argument: `dev`); die GitVersion-Task ist im Image abgeschaltet. CI-Jobs mit GitVersion checken mit `fetch-depth: 0` aus (ADR-015).
+- **Versionierung:** `GitVersion.MsBuild` berechnet die Version aus den Git-Tags (Format `1.12.0`, ohne Präfix; `GitVersion.yml`). Auf `main` erhöht jeder Merge die Minor-Version: `docker.yml` setzt nach grünem CI einen Tag auf den Commit (Job `tag`, danach `image`). Der Docker-Build hat kein `.git`: `docker.yml` berechnet die Version und übergibt sie als Build-Arg `APP_VERSION` (ohne Argument: `dev`); die GitVersion-Task ist im Image abgeschaltet. CI-Jobs mit GitVersion checken mit `fetch-depth: 0` aus (ADR-015).
 - **Datenbank:** Postgres als Coolify-Ressource mit aktivierten, geplanten S3-Backups.
 - **Persistente Volumes:** `/app/keys` für ASP.NET Data-Protection-Keys (kritisch: sonst Logout bei jedem Deploy).
 - **Reverse Proxy:** Traefik (Coolify); `UseForwardedHeaders` mit `KnownNetworks` bzw. `KnownProxies` passend konfiguriert (Liste auch kommagetrennt; ohne Angabe die privaten Netze), `ForwardLimit = 1`; WebSockets für SignalR aktiv. In Produktion `AllowedHosts` = eigene Domain und `localhost` (Healthcheck); `X-Forwarded-Host` wird nur für diese Hosts übernommen, bei `*` warnt die App beim Start (SOL-34).
@@ -732,3 +732,4 @@ Bewusst **nicht** vorgesehen: Scraping von LinkedIn-Profilen, da das gegen die N
 | 1.22 | 2026-12-07 | Organisation aus der E-Mail-Domain beim Anlegen eines Kontakts zuordnen oder anlegen und anreichern (SOL-47, Nachtrag ADR-016): neuer Abschnitt 9.6, Vorschlag `Name` (9.3), `organizationFromEmailDomain` und `domainOrganization` bei `POST /contacts` (5) |
 | 1.23 | 2026-12-07 | Umstellung auf .NET 11 und EF Core 11 + Npgsql 11 (7.1) |
 | 1.24 | 2026-12-07 | DSGVO-Auskunft um die Herkunft angereicherter Daten erweitert (SOL-5): Abschnitt `enrichments` (US-19, 9.4) |
+| 1.25 | 2026-12-07 | Minor-Version steigt mit jedem Merge nach `main`, automatischer Tag in `docker.yml` (ADR-015, Nachtrag; 7.6) |
