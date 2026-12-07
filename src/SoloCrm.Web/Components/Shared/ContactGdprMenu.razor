@@ -42,9 +42,16 @@
             return;
         }
 
-        _download ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/download.js");
-        await _download.InvokeVoidAsync(
-            "downloadText", FileNames.ContactExport(Name, Clock.Today), "application/json", ExportContactData.ToJson(export.Value));
+        try
+        {
+            _download ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/download.js");
+            await _download.InvokeVoidAsync(
+                "downloadText", FileNames.ContactExport(Name, Clock.Today), "application/json", ExportContactData.ToJson(export.Value));
+        }
+        catch (JSDisconnectedException)
+        {
+            // The circuit is gone; there is no browser left to receive the download.
+        }
     }
 
     /// <summary>Erasure after confirmation by name; then back to the contact list.</summary>

@@ -95,8 +95,17 @@
         }
 
         _selfReference = DotNetObjectReference.Create(this);
-        _keyboard = await JS.InvokeAsync<IJSObjectReference>("import", "./js/keyboard.js");
-        _isMac = await _keyboard.InvokeAsync<bool>("register", _selfReference);
+        try
+        {
+            _keyboard = await JS.InvokeAsync<IJSObjectReference>("import", "./js/keyboard.js");
+            _isMac = await _keyboard.InvokeAsync<bool>("register", _selfReference);
+        }
+        catch (JSDisconnectedException)
+        {
+            // Circuit dropped during the first render; there is no page left to listen on.
+            return;
+        }
+
         StateHasChanged();
     }
 

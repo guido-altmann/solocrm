@@ -14,7 +14,7 @@
 - Kommunikation mit mir: Deutsch
 
 ## Stack
-.NET 10 · Blazor Web App (Interactive Server) · MudBlazor · ASP.NET Core Minimal APIs · EF Core 10 + Npgsql · PostgreSQL · ASP.NET Identity · Hangfire (Postgres) · FluentValidation · Serilog · xUnit · AwesomeAssertions · Testcontainers · bUnit
+.NET 11 · Blazor Web App (Interactive Server) · MudBlazor · ASP.NET Core Minimal APIs · EF Core 11 + Npgsql · PostgreSQL · ASP.NET Identity · Hangfire (Postgres) · FluentValidation · Serilog · xUnit · AwesomeAssertions · Testcontainers · bUnit
 
 ## Befehle
 ```bash

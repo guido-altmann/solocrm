@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ---- build: restore (cached layer), publish, create EF migrations bundle ----
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0 AS build
 WORKDIR /src
 
 # Restore only depends on project files and central build settings, so this layer
@@ -34,7 +34,7 @@ RUN ConnectionStrings__Crm="Host=build-only" dotnet ef migrations bundle \
         --configuration Release --no-build -o /app/efbundle
 
 # ---- runtime ----
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
+FROM mcr.microsoft.com/dotnet/aspnet:11.0 AS runtime
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
