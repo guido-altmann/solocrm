@@ -1,5 +1,8 @@
 using SoloCrm.Application.Features.Common;
+using AngleSharp.Dom;
 using Bunit;
+using Bunit.Rendering;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using MudBlazor;
 using MudBlazor.Services;
@@ -145,7 +148,7 @@ public sealed class ContactDialogTests : BunitContext
 
         provider.WaitForAssertion(() =>
             provider.Markup.Should().Contain("Organisation „Acme“ aus acme.de anlegen und anreichern"));
-        await provider.Find("form").SubmitAsync();
+        await DispatchAsync(provider, "form", form => form.SubmitAsync());
         await _create.Received(1).Handle(
             Arg.Is<CreateContact.Command>(c => c.OrganizationFromEmailDomain && c.OrganizationId == null),
             Arg.Any<CancellationToken>());
@@ -186,8 +189,8 @@ public sealed class ContactDialogTests : BunitContext
         provider.Find("input[type=email]").Input("ada@acme.de");
         provider.WaitForAssertion(() => provider.Find("[data-testid=domain-organization] input").Should().NotBeNull());
 
-        provider.Find("[data-testid=domain-organization] input").Change(false);
-        await provider.Find("form").SubmitAsync();
+        await DispatchAsync(provider, "[data-testid=domain-organization] input", input => input.ChangeAsync(new ChangeEventArgs { Value = false }));
+        await DispatchAsync(provider, "form", form => form.SubmitAsync());
 
         await _create.Received(1).Handle(
             Arg.Is<CreateContact.Command>(c => !c.OrganizationFromEmailDomain),
@@ -204,8 +207,8 @@ public sealed class ContactDialogTests : BunitContext
         provider.Find("input[type=email]").Input("ada@acme.de");
         provider.WaitForAssertion(() => provider.Find("[data-testid=domain-organization]").Should().NotBeNull());
 
-        provider.Find("input[type=email]").Input("ada@acme-consulting.de");
-        await provider.Find("form").SubmitAsync();
+        await DispatchAsync(provider, "input[type=email]", input => input.InputAsync(new ChangeEventArgs { Value = "ada@acme-consulting.de" }));
+        await DispatchAsync(provider, "form", form => form.SubmitAsync());
 
         await _create.Received(1).Handle(
             Arg.Is<CreateContact.Command>(c => c.Email == "ada@acme-consulting.de" && !c.OrganizationFromEmailDomain),
@@ -239,6 +242,29 @@ public sealed class ContactDialogTests : BunitContext
 
         await dialog.Result;
         snackbar.Received(1).Add("Organisation „Acme“ angelegt, die Anreicherung läuft.", Severity.Info);
+    }
+
+    /// <summary>
+    /// Dispatches an event after the domain lookup, which re-renders the dialog in the background: the element is found
+    /// anew on every attempt, and an attempt that hit the event handler of an older render is repeated.
+    /// </summary>
+    private static async Task DispatchAsync(
+        IRenderedComponent<MudDialogProvider> provider,
+        string selector,
+        Func<IElement, Task> dispatch)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await dispatch(provider.Find(selector));
+                return;
+            }
+            catch (UnknownEventHandlerIdException) when (attempt < 5)
+            {
+                // A render between Find and the dispatch replaced the handler; try again with the current markup.
+            }
+        }
     }
 
     private void Suggest(string email, SuggestOrganizationFromEmail.Suggestion suggestion) =>
