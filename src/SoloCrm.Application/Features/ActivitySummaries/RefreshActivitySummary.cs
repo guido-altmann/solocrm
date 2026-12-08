@@ -93,45 +93,48 @@ public static class RefreshActivitySummary
                 return Failed(exception.Message);
             }
 
-            return new Result(ToSummary(await SaveAsync(command, source, reply, cancellationToken)));
+            return new Result(await SaveAsync(command, source, reply, cancellationToken));
         }
 
-        private async Task<ActivitySummary> SaveAsync(Command command, SummarySource source, SummaryReply reply, CancellationToken cancellationToken)
+        /// <summary>
+        /// Stores the answer, unless an activity sent to the model was changed or deleted meanwhile (e.g. its contact was
+        /// erased, US-20): then the answer is dropped and the stored state returned. A failed save (a second tab inserted
+        /// first, the record or the summary was deleted) is checked and tried once more; the later answer wins
+        /// (ADR-017, point 6).
+        /// </summary>
+        private async Task<GetActivitySummary.Summary?> SaveAsync(
+            Command command, SummarySource source, SummaryReply reply, CancellationToken cancellationToken)
         {
-            await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-            var summary = await StoredAsync(db, command, cancellationToken);
-            if (summary is not null)
+            for (var attempt = 1; ; attempt++)
             {
-                Replace(summary);
-                await db.SaveChangesAsync(cancellationToken);
-                return summary;
-            }
-
-            summary = ActivitySummary.Create(
-                source.Record, reply.Text, source.Fingerprint, source.Items.Count, summarizer.Model, reply.InputTokens, reply.OutputTokens);
-            db.ActivitySummaries.Add(summary);
-            try
-            {
-                await db.SaveChangesAsync(cancellationToken);
-                return summary;
-            }
-            catch (DbUpdateException)
-            {
-                // A second tab was faster (one summary per record): the later answer wins (ADR-017, point 6).
-                await using var retry = await dbFactory.CreateDbContextAsync(cancellationToken);
-                var existing = await StoredAsync(retry, command, cancellationToken);
-                if (existing is null)
+                await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+                var summary = await StoredAsync(db, command, cancellationToken);
+                if (!await source.IsStillCurrentAsync(db, cancellationToken))
                 {
-                    throw;
+                    return summary is null ? null : ToSummary(summary);
                 }
 
-                Replace(existing);
-                await retry.SaveChangesAsync(cancellationToken);
-                return existing;
-            }
+                if (summary is null)
+                {
+                    summary = ActivitySummary.Create(
+                        source.Record, reply.Text, source.Fingerprint, source.Items.Count, summarizer.Model, reply.InputTokens, reply.OutputTokens);
+                    db.ActivitySummaries.Add(summary);
+                }
+                else
+                {
+                    summary.Replace(reply.Text, source.Fingerprint, source.Items.Count, summarizer.Model, reply.InputTokens, reply.OutputTokens);
+                }
 
-            void Replace(ActivitySummary target) => target.Replace(
-                reply.Text, source.Fingerprint, source.Items.Count, summarizer.Model, reply.InputTokens, reply.OutputTokens);
+                try
+                {
+                    await db.SaveChangesAsync(cancellationToken);
+                    return ToSummary(summary);
+                }
+                catch (DbUpdateException) when (attempt == 1)
+                {
+                    // Checked again with a fresh context in the next round.
+                }
+            }
         }
 
         private static Task<ActivitySummary?> StoredAsync(ICrmDbContext db, Command command, CancellationToken cancellationToken) =>

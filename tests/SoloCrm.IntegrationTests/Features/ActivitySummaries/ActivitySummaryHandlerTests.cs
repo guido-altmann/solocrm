@@ -205,11 +205,105 @@ public sealed class ActivitySummaryHandlerTests(PostgresFixture postgres) : Hand
         var get = await GetAsync(TimelineRecordType.Contact, contact);
         var result = await RefreshAsync(TimelineRecordType.Contact, contact, force: true);
 
-        get.Should().Match<GetActivitySummary.Result>(r => !r.IsStale && !r.HasActivities && r.Summary != null);
+        // Stale, so the automatic refresh on opening removes it.
+        get.Should().Match<GetActivitySummary.Result>(r => r.IsStale && !r.HasActivities && r.Summary != null);
         result.Value.Summary.Should().BeNull();
         _summarizer.Inputs.Should().ContainSingle();
         await using var db = OpenDb();
         (await db.ActivitySummaries.AnyAsync(Ct)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Refresh_SurrogatePairAtTheCut_IsNotSplit()
+    {
+        var contact = await CreateContactAsync("Max", "Mustermann");
+        await LogAsync(new LogActivity.Command(ActivityType.Note, new string('x', 1_999) + "😀" + new string('y', 100), ContactId: contact));
+
+        await RefreshAsync(TimelineRecordType.Contact, contact);
+
+        var body = _summarizer.Inputs.Single().Items.Single().Body;
+        body.Should().Be(new string('x', 1_999) + " …");
+    }
+
+    [Fact]
+    public async Task Refresh_ActivityDeletedDuringTheCall_DropsTheAnswer()
+    {
+        var contact = await CreateContactAsync("Max", "Mustermann");
+        await LogAsync(new LogActivity.Command(ActivityType.Note, "Bleibt", ContactId: contact));
+        var deleted = await LogAsync(new LogActivity.Command(ActivityType.Note, "Wird gelöscht", ContactId: contact));
+        _summarizer.DuringCall = () => SendAsync<DeleteActivity.Command, DeleteActivity.Result>(new DeleteActivity.Command(deleted));
+
+        var result = await RefreshAsync(TimelineRecordType.Contact, contact);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Summary.Should().BeNull();
+        await using var db = OpenDb();
+        (await db.ActivitySummaries.AnyAsync(Ct)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Refresh_ContactErasedDuringTheCall_StoresNoSummaryWithItsContent()
+    {
+        var organization = await CreateOrganizationAsync("Contoso");
+        var contact = await CreateContactAsync("Max", "Mustermann", organization);
+        await LogAsync(new LogActivity.Command(ActivityType.Note, "Direkt", OrganizationId: organization));
+        await LogAsync(new LogActivity.Command(ActivityType.Note, "Vertraulich", ContactId: contact));
+        _summarizer.DuringCall = () => SendAsync<DeleteContactPermanently.Command, DeleteContactPermanently.Result>(
+            new DeleteContactPermanently.Command(contact, "Max Mustermann"));
+
+        var result = await RefreshAsync(TimelineRecordType.Organization, organization);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Summary.Should().BeNull();
+        await using var db = OpenDb();
+        (await db.ActivitySummaries.AnyAsync(Ct)).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Refresh_RecordDeletedDuringTheCall_ReturnsWithoutError()
+    {
+        var contact = await CreateContactAsync("Max", "Mustermann");
+        await LogAsync(new LogActivity.Command(ActivityType.Note, "Notiz", ContactId: contact));
+        _summarizer.DuringCall = () => SendAsync<DeleteContactPermanently.Command, DeleteContactPermanently.Result>(
+            new DeleteContactPermanently.Command(contact, "Max Mustermann"));
+
+        var result = await RefreshAsync(TimelineRecordType.Contact, contact);
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value.Summary.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Refresh_SummaryDeletedDuringTheCall_StoresTheNewOne()
+    {
+        var contact = await CreateContactAsync("Max", "Mustermann");
+        await LogAsync(new LogActivity.Command(ActivityType.Note, "Notiz", ContactId: contact));
+        await RefreshAsync(TimelineRecordType.Contact, contact);
+        _summarizer.DuringCall = async () =>
+        {
+            await using var other = OpenDb();
+            await other.ActivitySummaries.ExecuteDeleteAsync(Ct);
+        };
+
+        var result = await RefreshAsync(TimelineRecordType.Contact, contact, force: true);
+
+        result.Value.Summary!.Text.Should().Be("Zusammenfassung 2");
+        await using var db = OpenDb();
+        (await db.ActivitySummaries.SingleAsync(Ct)).Text.Should().Be("Zusammenfassung 2");
+    }
+
+    [Fact]
+    public async Task Refresh_ActivityAddedDuringTheCall_StoresTheAnswerAsStale()
+    {
+        var contact = await CreateContactAsync("Max", "Mustermann");
+        await LogAsync(new LogActivity.Command(ActivityType.Note, "Notiz", ContactId: contact));
+        _summarizer.DuringCall = () => SendAsync<LogActivity.Command, LogActivity.Result>(
+            new LogActivity.Command(ActivityType.Note, "Neu", ContactId: contact));
+
+        var result = await RefreshAsync(TimelineRecordType.Contact, contact);
+
+        result.Value.Summary!.Text.Should().Be("Zusammenfassung 1");
+        (await GetAsync(TimelineRecordType.Contact, contact)).IsStale.Should().BeTrue();
     }
 
     [Fact]
@@ -304,14 +398,20 @@ public sealed class ActivitySummaryHandlerTests(PostgresFixture postgres) : Hand
 
         public SummarizerException? Failure { get; set; }
 
+        /// <summary>Runs while the model "thinks", to change data between loading and saving.</summary>
+        public Func<Task>? DuringCall { get; set; }
+
         public string Model => "gpt-5-mini";
 
-        public Task<SummaryReply> SummarizeAsync(SummaryInput input, CancellationToken cancellationToken)
+        public async Task<SummaryReply> SummarizeAsync(SummaryInput input, CancellationToken cancellationToken)
         {
             Inputs.Add(input);
-            return Failure is null
-                ? Task.FromResult(new SummaryReply($"Zusammenfassung {Inputs.Count}", 1000, 150))
-                : Task.FromException<SummaryReply>(Failure);
+            if (DuringCall is not null)
+            {
+                await DuringCall();
+            }
+
+            return Failure is null ? new SummaryReply($"Zusammenfassung {Inputs.Count}", 1000, 150) : throw Failure;
         }
     }
 }

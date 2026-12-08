@@ -48,7 +48,9 @@
         @if (_isStale && !_running && _error is null)
         {
             <MudText Typo="Typo.caption" Class="mud-text-secondary d-block" data-test="summary-stale">
-                Seit der Zusammenfassung gibt es neue oder geänderte Aktivitäten.
+                @(_summary is null
+                    ? "Noch keine Zusammenfassung. Sie entsteht beim nächsten Öffnen oder über „Aktualisieren“."
+                    : "Seit der Zusammenfassung gibt es neue oder geänderte Aktivitäten.")
             </MudText>
         }
     </MudPaper>
@@ -138,7 +140,9 @@
         }
         else
         {
-            (_summary, _isStale) = (result.Value.Summary, false);
+            // Read the state again: activities changed during the call leave the new summary stale (ADR-017, point 5).
+            _summary = result.Value.Summary;
+            await LoadAsync();
         }
 
         StateHasChanged();

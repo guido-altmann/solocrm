@@ -18,7 +18,8 @@ public static class GetActivitySummary
     public sealed record Summary(string Text, DateTimeOffset GeneratedAt, int ActivityCount);
 
     /// <param name="Summary"><c>null</c> if none was written yet.</param>
-    /// <param name="IsStale">Activities were added, changed or deleted since the summary was written.</param>
+    /// <param name="IsStale">Activities were added, changed or deleted since the summary was written, or none are left in
+    /// the window.</param>
     /// <param name="HasActivities">There are activities in the window of the summary (ADR-017, point 4).</param>
     public sealed record Result(Summary? Summary, bool IsStale, bool HasActivities);
 
@@ -42,8 +43,8 @@ public static class GetActivitySummary
             }
 
             await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
-            var source = await SummarySource.LoadAsync(db, query.RecordType, query.RecordId, clock, cancellationToken);
-            if (source is null)
+            var state = await SummarySource.LoadStateAsync(db, query.RecordType, query.RecordId, clock, cancellationToken);
+            if (state is null)
             {
                 return TimelineErrors.NotFound;
             }
@@ -52,8 +53,9 @@ public static class GetActivitySummary
                 .Select(s => new { s.Text, s.UpdatedAt, s.ActivityCount, s.SourceFingerprint })
                 .SingleOrDefaultAsync(cancellationToken);
 
-            var hasActivities = source.Items.Count > 0;
-            var isStale = stored is null ? hasActivities : stored.SourceFingerprint != source.Fingerprint;
+            // Without anything left in the window the stored summary is stale too: the refresh deletes it.
+            var hasActivities = state.HasActivitiesInWindow;
+            var isStale = stored is null ? hasActivities : !hasActivities || stored.SourceFingerprint != state.Fingerprint;
             var summary = stored is null ? null : new Summary(stored.Text, stored.UpdatedAt, stored.ActivityCount);
             return new Result(summary, isStale, hasActivities);
         }
