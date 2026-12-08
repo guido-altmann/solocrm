@@ -1,6 +1,6 @@
 # ADR-017: KI-Zusammenfassung der Aktivitäten über ein Modell-Deployment in Foundry
 
-**Status:** Proposed
+**Status:** Accepted
 **Datum:** 2026-12-08
 **Entscheider:** Guido Altmann
 
