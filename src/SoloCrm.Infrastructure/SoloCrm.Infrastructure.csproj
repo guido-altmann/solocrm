@@ -1,5 +1,11 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <PropertyGroup>
+    <!-- ProjectResponsesClient (Azure.AI.Extensions.OpenAI 3.x) and the OpenAI Responses types are marked experimental
+         by the SDK; there is no stable alternative (ADR-016). Re-check the SDK changelog on each update. -->
+    <NoWarn>$(NoWarn);AAIP002;OPENAI001</NoWarn>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\SoloCrm.Application\SoloCrm.Application.csproj" />
   </ItemGroup>

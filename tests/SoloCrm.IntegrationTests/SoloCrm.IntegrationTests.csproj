@@ -1,5 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
+  <PropertyGroup>
+    <!-- ProjectResponsesClient is experimental in Azure.AI.Extensions.OpenAI 3.x (ADR-016). -->
+    <NoWarn>$(NoWarn);AAIP002</NoWarn>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\src\SoloCrm.Web\SoloCrm.Web.csproj" />
   </ItemGroup>

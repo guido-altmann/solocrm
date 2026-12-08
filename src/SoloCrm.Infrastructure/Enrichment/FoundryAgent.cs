@@ -1,4 +1,3 @@
-#pragma warning disable OPENAI001 // The Responses API types of the OpenAI SDK are marked experimental.
 
 using System.ClientModel;
 using Azure;
