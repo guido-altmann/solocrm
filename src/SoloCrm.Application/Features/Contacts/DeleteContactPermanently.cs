@@ -52,6 +52,10 @@ public static partial class DeleteContactPermanently
                 return ContactErrors.ErasureNotConfirmed;
             }
 
+            // The contact's content may also be in the summaries of organizations and opportunities; they are written
+            // anew on the next visit (ADR-017, point 5). Deleted first: if the erasure fails, only summaries are lost.
+            await db.ActivitySummaries.ExecuteDeleteAsync(cancellationToken);
+
             // Loaded explicitly instead of relying on the database cascade, so the audit interceptor sees them.
             var activities = await db.Activities.Where(a => a.ContactId == contact.Id).ToListAsync(cancellationToken);
             var tasks = await db.Tasks.Where(t => t.ContactId == contact.Id).ToListAsync(cancellationToken);

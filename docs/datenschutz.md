@@ -19,6 +19,7 @@ SoloCRM ist ein Single-User-System: Verantwortlicher und einziger Nutzer ist der
 | Postgres: `opportunities` | Anfragen; `primary_contact_id` verweist auf den Ansprechpartner | nur über die Id | bis zur Löschung (Archivieren als Normalfall) |
 | Postgres: `organizations` | Firmen (keine natürlichen Personen) | in der Regel nein | bis zur Löschung |
 | Postgres: `enrichment_requests`, `enrichment_suggestions` | Anreicherung von Organisationen (ADR-016): Anfrage mit Status und Fehlertext; Vorschläge mit Wert, Quell-URLs, Konfidenz und Entscheidung. Angenommene Vorschläge bleiben als Herkunftsnachweis | in der Regel nein (Firmendaten; ein Geschäftsführer-Name kann personenbezogen sein) | keine automatische Löschung; die Tabellen haben keinen Fremdschlüssel zur Organisation |
+| Postgres: `activity_summaries` | KI-Zusammenfassung der Activities je Kontakt, Organisation oder Anfrage (ADR-017) | ja (aus Freitext abgeleitet) | bis zur nächsten Neuerzeugung bzw. mit dem Datensatz (`ON DELETE CASCADE`); bei der DSGVO-Löschung eines Kontakts werden alle gelöscht |
 | Postgres: `contact_tags` | Tag-Zuordnungen | über den Kontakt | mit dem Kontakt |
 | Postgres: `audit_entries` | Änderungsprotokoll mit alten und neuen Feldwerten (ADR-006) | ja | unbegrenzt; bei der DSGVO-Löschung anonymisiert (siehe unten) |
 | Postgres: `outbox_messages` | Domain Events für Webhooks | nur Ids und Status, keine Inhalte | 30 Tage nach der Verarbeitung |
@@ -67,17 +68,27 @@ Activities einer Anfrage ohne direkten Bezug zum Kontakt gehören nicht dazu (`d
 
 Ebenso nicht dabei sind importierte E-Mails, die über die allgemeine Adresse einer Organisation (z. B. `info@…`) zugeordnet wurden (SOL-50, Nachtrag zu ADR-013). Sie hängen an der Organisation, auch wenn eine namentlich bekannte Person sie geschrieben hat. Bei einer Auskunft deshalb zusätzlich die Timeline der Organisation auf Mails dieser Person durchsehen und sie bei einer Löschung dort einzeln löschen.
 
+## KI-Zusammenfassung der Aktivitäten (ADR-017)
+
+Ist `Ai__SummaryModel` gesetzt, fasst ein Modell-Deployment in Azure AI Foundry die Activities eines Kontakts, einer Organisation oder einer Anfrage zusammen (SPEC 3.5). Anders als bei der Anreicherung gehen hier **CRM-Inhalte** an Microsoft: Datum, Art, Betreff und Text der Activities der letzten 12 Monate (höchstens 50, Texte gekürzt) sowie Art und Name des Datensatzes und bei aggregierten Einträgen der Name des Kontakts bzw. der Anfrage. Keine Stammdaten wie E-Mail-Adressen, Telefonnummern oder Anschriften.
+
+- **Auftragsverarbeitung:** Das Modell wird ohne Tools aufgerufen, also ohne Websuche. Die gesamte Verarbeitung fällt unter den Auftragsverarbeitungsvertrag von Microsoft. Der Standort hängt vom Deployment ab (vorgesehen: `Standard` in Germany West Central) und liegt in der Verantwortung des Betreibers.
+- **Keine Speicherung bei Microsoft gewollt:** Jeder Aufruf setzt `store: false`; Prompts und Antworten werden nicht zum Training genutzt. Die Missbrauchsüberwachung (siehe oben) gilt auch hier; Notizen können eher markiert werden als Firmennamen.
+- **Speicherung in SoloCRM:** Die Zusammenfassung liegt in `activity_summaries`, wird nicht auditiert und ist nicht Teil der Auskunft, weil sie nur aus den Activities abgeleitet ist, die die Auskunft bereits enthält.
+- **Logs:** nur Ids, Anzahl der Activities, Dauer und Tokenzahlen, nie Inhalte.
+
 ## Löschung (Art. 17, US-20)
 
 1. Kontakt öffnen, Menü **⋮ → Endgültig löschen (DSGVO)**.
 2. Der Dialog nennt die Folgen (Anzahl Activities und Aufgaben, betroffene Anfragen). Zur Bestätigung den Namen des Kontakts eingeben.
-3. In einer Transaktion werden gelöscht bzw. geändert:
+3. Vorab werden alle KI-Zusammenfassungen gelöscht, weil Inhalte des Kontakts auch in denen von Organisationen und Anfragen stehen können; sie entstehen beim nächsten Öffnen neu (ADR-017).
+4. In einer Transaktion werden gelöscht bzw. geändert:
    - der Kontakt mit Tag-Zuordnungen,
    - alle Activities und Aufgaben mit direktem Bezug, auch wenn sie zusätzlich auf eine Organisation oder Anfrage verweisen (Entscheidung 2),
    - bei Anfragen mit dem Kontakt als Ansprechpartner wird der Bezug geleert; die Anfrage bleibt,
    - im Änderungsprotokoll werden alle Einträge des Kontakts und seiner Activities und Aufgaben (auch früher gelöschter) **anonymisiert**: die Feldwerte werden entfernt, Objekttyp, Id, Aktion und Zeitpunkt bleiben. Für den Kontakt wird ein Eintrag `Deleted` ohne Feldwerte als Nachweis geschrieben (Entscheidung 3),
    - das Ereignis `contact.deleted` (nur die Id) wird in die Outbox geschrieben.
-4. Einträge anderer Datensätze, die nur die Id des Kontakts enthalten (z. B. `PrimaryContactId` im Protokoll einer Anfrage), bleiben; ohne Datensatz ist die Id nicht mehr personenbeziehbar.
+5. Einträge anderer Datensätze, die nur die Id des Kontakts enthalten (z. B. `PrimaryContactId` im Protokoll einer Anfrage), bleiben; ohne Datensatz ist die Id nicht mehr personenbeziehbar.
 
 Nicht automatisch gelöscht wird:
 

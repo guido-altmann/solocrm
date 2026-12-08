@@ -12,7 +12,10 @@ namespace SoloCrm.IntegrationTests;
 public static class CrmServices
 {
     public static ServiceProvider Create(
-        string connectionString, TimeProvider timeProvider, IReadOnlyDictionary<string, string?>? settings = null)
+        string connectionString,
+        TimeProvider timeProvider,
+        IReadOnlyDictionary<string, string?>? settings = null,
+        Action<IServiceCollection>? configure = null)
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:Crm"] = connectionString })
@@ -25,6 +28,7 @@ public static class CrmServices
         services.Configure<IdentityOptions>(options => options.Stores.SchemaVersion = IdentitySchemaVersions.Version3);
         services.AddApplication();
         services.AddInfrastructure(configuration);
+        configure?.Invoke(services);
         return services.BuildServiceProvider();
     }
 }

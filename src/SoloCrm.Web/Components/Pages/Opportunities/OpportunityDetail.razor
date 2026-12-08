@@ -190,10 +190,14 @@ else
         </MudItem>
 
         <MudItem xs="12" md="8">
-            <MudPaper Outlined="true" Class="pa-4">
-                <Timeline @ref="_timeline" RecordType="TimelineRecordType.Opportunity" RecordId="Id" LinkedTo="_linkedTo"
-                          ExtraLinks="_extraLinks" />
-            </MudPaper>
+            <MudStack Spacing="4">
+                <ActivitySummaryCard @ref="_summaryCard" RecordType="TimelineRecordType.Opportunity" RecordId="Id" />
+
+                <MudPaper Outlined="true" Class="pa-4">
+                    <Timeline @ref="_timeline" RecordType="TimelineRecordType.Opportunity" RecordId="Id" LinkedTo="_linkedTo"
+                              ExtraLinks="_extraLinks" OnActivitiesChanged="CheckSummaryAsync" />
+                </MudPaper>
+            </MudStack>
         </MudItem>
     </MudGrid>
 }
@@ -221,6 +225,7 @@ else
     private IReadOnlyList<ActivityLinkOption> _extraLinks = [];
     private List<BreadcrumbItem> _breadcrumbs = [];
     private Timeline? _timeline;
+    private ActivitySummaryCard? _summaryCard;
     private IDisposable? _noteInput;
     private bool _notFound;
 
@@ -401,7 +406,13 @@ else
 
     private string StageName(Guid stageId) => _stages.FirstOrDefault(s => s.Id == stageId)?.Name ?? "";
 
-    private Task ReloadTimelineAsync() => _timeline?.ReloadAsync() ?? Task.CompletedTask;
+    private async Task ReloadTimelineAsync()
+    {
+        await (_timeline?.ReloadAsync() ?? Task.CompletedTask);
+        await CheckSummaryAsync();
+    }
+
+    private Task CheckSummaryAsync() => _summaryCard?.CheckAsync() ?? Task.CompletedTask;
 
     private static Color StatusColor(StageStatus status) => status switch
     {

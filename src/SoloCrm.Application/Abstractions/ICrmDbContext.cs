@@ -30,6 +30,9 @@ public interface ICrmDbContext : IAsyncDisposable, IDisposable
 
     DbSet<Activity> Activities { get; }
 
+    /// <summary>AI summaries of the activities (ADR-017); derived data, not audited.</summary>
+    DbSet<ActivitySummary> ActivitySummaries { get; }
+
     DbSet<TaskItem> Tasks { get; }
 
     DbSet<Tag> Tags { get; }

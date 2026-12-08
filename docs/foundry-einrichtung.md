@@ -57,6 +57,7 @@ Im [Azure-Portal](https://portal.azure.com) bei der Foundry-Ressource bzw. dem P
 |---|---|
 | `Ai__ProjectEndpoint` | Projekt-Endpunkt aus dem Foundry-Portal, `https://<ressource>.services.ai.azure.com/api/projects/<projekt>` |
 | `Ai__AgentName` | Name des Agents im Projekt (`company-enrichment`) |
+| `Ai__SummaryModel` | optional: Name des Modell-Deployments für die KI-Zusammenfassung (siehe unten), z. B. `gpt-5-mini` |
 | `Enrichment__MaxRequestsPerDay` | optional: Tageslimit für Anreicherungen, Default 20 (weitere Optionen: `deploy/coolify.md`) |
 | `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET` | Werte aus Schritt 1 und 2 |
 
@@ -69,5 +70,14 @@ Organisation öffnen → Karte **Anreicherung** → „Anreichern“. Nach ein b
 - Die Antwort enthält gültiges JSON mit Quellen (sonst steht „fehlgeschlagen“ in der Karte).
 - Bei Microsoft bleibt nichts gespeichert (`store: false`), z. B. keine Responses oder Conversations im Portal.
 
+## KI-Zusammenfassung der Aktivitäten (ADR-017)
+Die Zusammenfassung in der Detailansicht ruft **direkt ein Modell-Deployment** auf, keinen Agent. Sie nutzt denselben Projekt-Endpunkt und dieselbe Anmeldung wie die Anreicherung; die Rolle **Foundry User** aus Schritt 3 genügt.
+
+1. Ein Modell-Deployment vom Typ **Standard** in Germany West Central verwenden, z. B. das `gpt-5-mini` aus Schritt 0. Ein eigenes Deployment nur für die Zusammenfassung hält Kontingent und Kosten getrennt.
+2. **Keine Tools:** Das Deployment wird ohne Websuche aufgerufen. Damit gehen die Notizen nur an Microsoft als Auftragsverarbeiter, nicht an die Websuche.
+3. `Ai__SummaryModel` auf den **Deployment-Namen** setzen (nicht den Modellnamen, falls sie sich unterscheiden). `Ai__AgentName` ist dafür nicht nötig.
+
+Die Instructions stehen im Code (`FoundryActivitySummarizer.cs`), nicht in Foundry. Zum Ausprobieren einen Kontakt mit Notizen öffnen: Oberhalb der Timeline erscheint nach einigen Sekunden die Karte **Zusammenfassung**. Schlägt der Aufruf fehl, nennt die Karte den Grund (z. B. 404: Deployment-Name prüfen).
+
 ## Lokal entwickeln
-Lokal brauchst du die `AZURE_*`-Werte nicht: Mit `az login` und deinem eigenen Konto funktioniert `DefaultAzureCredential`, wenn dein Konto die Rolle **Foundry User** auf dem Projekt hat. `Properties/launchSettings.json` setzt dafür `AZURE_TOKEN_CREDENTIALS=AzureCliCredential`, damit nur die Azure-CLI-Anmeldung versucht wird; sonst probiert die Kette weitere Anmeldearten und der Aufruf kann sehr lange hängen. `Ai__ProjectEndpoint` und `Ai__AgentName` setzt du per `dotnet user-secrets` (Projekt `src/SoloCrm.Web`).
+Lokal brauchst du die `AZURE_*`-Werte nicht: Mit `az login` und deinem eigenen Konto funktioniert `DefaultAzureCredential`, wenn dein Konto die Rolle **Foundry User** auf dem Projekt hat. `Properties/launchSettings.json` setzt dafür `AZURE_TOKEN_CREDENTIALS=AzureCliCredential`, damit nur die Azure-CLI-Anmeldung versucht wird; sonst probiert die Kette weitere Anmeldearten und der Aufruf kann sehr lange hängen. `Ai__ProjectEndpoint`, `Ai__AgentName` und `Ai__SummaryModel` setzt du per `dotnet user-secrets` (Projekt `src/SoloCrm.Web`).

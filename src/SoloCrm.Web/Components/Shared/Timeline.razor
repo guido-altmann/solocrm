@@ -110,6 +110,10 @@
     [Parameter]
     public IReadOnlyList<ActivityLinkOption> ExtraLinks { get; set; } = [];
 
+    /// <summary>An activity was logged, edited or deleted here (e.g. to mark the summary as stale).</summary>
+    [Parameter]
+    public EventCallback OnActivitiesChanged { get; set; }
+
     private ActivityComposer? _composer;
     private List<GetTimeline.Entry>? _entries;
     private GetTimeline.Cursor? _next;
@@ -175,6 +179,7 @@
     {
         Snackbar.Add("Gespeichert.", Severity.Success);
         await ReloadAsync();
+        await OnActivitiesChanged.InvokeAsync();
     }
 
     private async Task EditAsync(GetTimeline.Entry entry)
@@ -191,6 +196,7 @@
         if (await dialog.Result is { Canceled: false })
         {
             await ReloadAsync();
+            await OnActivitiesChanged.InvokeAsync();
         }
     }
 
@@ -215,6 +221,7 @@
         }
 
         await ReloadAsync();
+        await OnActivitiesChanged.InvokeAsync();
     }
 
     private static string TitleOf(GetTimeline.Entry entry) => entry.Kind switch

@@ -25,10 +25,15 @@ public abstract class HandlerTest(PostgresFixture postgres) : IClassFixture<Post
 
     protected static CancellationToken Ct => TestContext.Current.CancellationToken;
 
+    /// <summary>Replaces production services, e.g. external providers, after the regular setup.</summary>
+    protected virtual void ConfigureServices(IServiceCollection services)
+    {
+    }
+
     public virtual async ValueTask InitializeAsync()
     {
         ConnectionString = await CrmWebApplicationFactory.CreateDatabaseAsync(postgres, Ct);
-        _services = CrmServices.Create(ConnectionString, Time, Settings);
+        _services = CrmServices.Create(ConnectionString, Time, Settings, ConfigureServices);
     }
 
     public virtual async ValueTask DisposeAsync()
