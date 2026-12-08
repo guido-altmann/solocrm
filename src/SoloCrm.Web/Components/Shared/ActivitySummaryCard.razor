@@ -1,0 +1,152 @@
+@using SoloCrm.Application.Abstractions
+@using SoloCrm.Application.Features.ActivitySummaries
+@using SoloCrm.Application.Features.Timeline
+@inject IActivitySummaryAvailability Availability
+@inject IQueryHandler<GetActivitySummary.Query, GetActivitySummary.Result> GetSummaryHandler
+@inject ICommandHandler<RefreshActivitySummary.Command, RefreshActivitySummary.Result> RefreshHandler
+@inject AppClock Clock
+
+@*
+    AI summary of the activities above the timeline (SOL-14, ADR-017). Hidden without a configured model and while
+    there is nothing to summarize. A stale summary is written anew when the record is opened.
+*@
+@if (Availability.IsAvailable && (_summary is not null || _running || _error is not null || _isStale))
+{
+    <MudPaper Outlined="true" Class="pa-4" data-test="summary-card">
+        <div class="d-flex align-center mb-1">
+            <MudIcon Icon="@Icons.Material.Outlined.AutoAwesome" Size="Size.Small" Class="mr-2" />
+            <MudText Typo="Typo.h6">Zusammenfassung</MudText>
+            <MudSpacer />
+            <MudTooltip Text="Aktualisieren">
+                <MudIconButton Icon="@Icons.Material.Outlined.Refresh" Size="Size.Small" aria-label="Zusammenfassung aktualisieren"
+                               Disabled="_running" OnClick="() => RefreshAsync(force: true)" data-test="summary-refresh" />
+            </MudTooltip>
+        </div>
+
+        @if (_running)
+        {
+            <MudProgressLinear Indeterminate="true" Class="my-2" data-test="summary-running" />
+            @if (_summary is null)
+            {
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">Die Zusammenfassung wird erstellt …</MudText>
+            }
+        }
+
+        @if (_error is not null)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="my-2" data-test="summary-error">@_error</MudAlert>
+        }
+
+        @if (_summary is not null)
+        {
+            <div class="timeline-body mud-typography-body2" data-test="summary-text">@Markdown.ToHtml(_summary.Text)</div>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-2">
+                KI-Zusammenfassung aus @ActivitiesLabel(_summary.ActivityCount), Stand @Formats.DateTime(Clock.ToLocal(_summary.GeneratedAt))
+            </MudText>
+        }
+
+        @if (_isStale && !_running && _error is null)
+        {
+            <MudText Typo="Typo.caption" Class="mud-text-secondary d-block" data-test="summary-stale">
+                @(_summary is null
+                    ? "Noch keine Zusammenfassung. Sie entsteht beim nächsten Öffnen oder über „Aktualisieren“."
+                    : "Seit der Zusammenfassung gibt es neue oder geänderte Aktivitäten.")
+            </MudText>
+        }
+    </MudPaper>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public TimelineRecordType RecordType { get; set; }
+
+    [Parameter, EditorRequired]
+    public Guid RecordId { get; set; }
+
+    private (TimelineRecordType, Guid) _loaded;
+    private GetActivitySummary.Summary? _summary;
+    private bool _isStale;
+    private bool _running;
+    private string? _error;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!Availability.IsAvailable || _loaded == (RecordType, RecordId))
+        {
+            return;
+        }
+
+        _loaded = (RecordType, RecordId);
+        (_summary, _isStale, _running, _error) = (null, false, false, null);
+
+        await LoadAsync();
+        if (_isStale)
+        {
+            await RefreshAsync(force: false);
+        }
+    }
+
+    /// <summary>
+    /// Reads the state again after activities were logged, edited or deleted on the page. Does not call the model: the
+    /// summary is only written anew automatically when the record is opened (ADR-017).
+    /// </summary>
+    public async Task CheckAsync()
+    {
+        if (!Availability.IsAvailable || _running)
+        {
+            return;
+        }
+
+        await LoadAsync();
+        StateHasChanged();
+    }
+
+    private async Task LoadAsync()
+    {
+        var record = _loaded;
+        var result = await GetSummaryHandler.Handle(new GetActivitySummary.Query(record.Item1, record.Item2), CancellationToken.None);
+        if (record != _loaded)
+        {
+            return;
+        }
+
+        if (result.IsFailure)
+        {
+            _error = result.Error.Message;
+            return;
+        }
+
+        (_summary, _isStale) = (result.Value.Summary, result.Value.IsStale);
+    }
+
+    private async Task RefreshAsync(bool force)
+    {
+        var record = _loaded;
+        _running = true;
+        _error = null;
+        StateHasChanged();
+
+        // Not cancelled when the page is left: the summary is stored for the next visit.
+        var result = await RefreshHandler.Handle(new RefreshActivitySummary.Command(record.Item1, record.Item2, force), CancellationToken.None);
+        if (record != _loaded)
+        {
+            return;
+        }
+
+        _running = false;
+        if (result.IsFailure)
+        {
+            _error = result.Error.Message;
+        }
+        else
+        {
+            // Read the state again: activities changed during the call leave the new summary stale (ADR-017, point 5).
+            _summary = result.Value.Summary;
+            await LoadAsync();
+        }
+
+        StateHasChanged();
+    }
+
+    private static string ActivitiesLabel(int count) => count == 1 ? "1 Aktivität" : $"{Formats.Number(count)} Aktivitäten";
+}

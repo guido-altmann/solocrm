@@ -106,9 +106,13 @@ else
         </MudItem>
 
         <MudItem xs="12" md="8">
-            <MudPaper Outlined="true" Class="pa-4">
-                <Timeline @ref="_timeline" RecordType="TimelineRecordType.Contact" RecordId="Id" LinkedTo="_linkedTo" />
-            </MudPaper>
+            <MudStack Spacing="4">
+                <ActivitySummaryCard @ref="_summaryCard" RecordType="TimelineRecordType.Contact" RecordId="Id" />
+
+                <MudPaper Outlined="true" Class="pa-4">
+                    <Timeline @ref="_timeline" RecordType="TimelineRecordType.Contact" RecordId="Id" LinkedTo="_linkedTo" OnActivitiesChanged="CheckSummaryAsync" />
+                </MudPaper>
+            </MudStack>
         </MudItem>
     </MudGrid>
 }
@@ -125,6 +129,7 @@ else
     private LinkedRecords _linkedTo = LinkedRecords.None;
     private List<BreadcrumbItem> _breadcrumbs = [];
     private Timeline? _timeline;
+    private ActivitySummaryCard? _summaryCard;
     private IDisposable? _noteInput;
     private bool _notFound;
 
@@ -196,7 +201,13 @@ else
         return SaveAsync(c => c with { OrganizationId = id, NewOrganizationName = newName });
     }
 
-    private Task ReloadTimelineAsync() => _timeline?.ReloadAsync() ?? Task.CompletedTask;
+    private async Task ReloadTimelineAsync()
+    {
+        await (_timeline?.ReloadAsync() ?? Task.CompletedTask);
+        await CheckSummaryAsync();
+    }
+
+    private Task CheckSummaryAsync() => _summaryCard?.CheckAsync() ?? Task.CompletedTask;
 
     public void Dispose() => _noteInput?.Dispose();
 }

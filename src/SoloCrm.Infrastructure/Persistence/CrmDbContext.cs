@@ -34,6 +34,8 @@ public class CrmDbContext(DbContextOptions options)
 
     public DbSet<Activity> Activities => Set<Activity>();
 
+    public DbSet<ActivitySummary> ActivitySummaries => Set<ActivitySummary>();
+
     public DbSet<TaskItem> Tasks => Set<TaskItem>();
 
     public DbSet<Tag> Tags => Set<Tag>();

@@ -109,7 +109,7 @@ public static class GetTimeline
 
             await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
 
-            var scope = await LoadScopeAsync(db, query, cancellationToken);
+            var scope = await TimelineScope.LoadAsync(db, query.RecordType, query.RecordId, cancellationToken);
             if (scope is null)
             {
                 return TimelineErrors.NotFound;
@@ -140,63 +140,10 @@ public static class GetTimeline
             return new Result(page, next);
         }
 
-        private static async Task<Scope?> LoadScopeAsync(ICrmDbContext db, Query query, CancellationToken cancellationToken)
-        {
-            var id = query.RecordId;
-            switch (query.RecordType)
-            {
-                case TimelineRecordType.Contact:
-                    if (!await db.Contacts.AnyAsync(c => c.Id == id, cancellationToken))
-                    {
-                        return null;
-                    }
-
-                    var ofContact = await db.Opportunities.AsNoTracking()
-                        .Where(o => o.PrimaryContactId == id)
-                        .Select(o => new Via(TimelineRecordType.Opportunity, o.Id, o.Title))
-                        .ToListAsync(cancellationToken);
-                    return new Scope(query.RecordType, id, [id], [], [.. ofContact.Select(v => v.Id)], ofContact, []);
-
-                case TimelineRecordType.Organization:
-                    if (!await db.Organizations.AnyAsync(o => o.Id == id, cancellationToken))
-                    {
-                        return null;
-                    }
-
-                    var contacts = (await db.Contacts.AsNoTracking()
-                            .Where(c => c.OrganizationId == id)
-                            .Select(c => new { c.Id, c.FirstName, c.LastName })
-                            .ToListAsync(cancellationToken))
-                        .Select(c => new Via(TimelineRecordType.Contact, c.Id, Names.Person(c.FirstName, c.LastName)))
-                        .ToList();
-                    var ofOrganization = await db.Opportunities.AsNoTracking()
-                        .Where(o => o.ClientOrganizationId == id || o.AgencyOrganizationId == id)
-                        .Select(o => new Via(TimelineRecordType.Opportunity, o.Id, o.Title))
-                        .ToListAsync(cancellationToken);
-                    var contactIds = contacts.Select(c => c.Id).ToList();
-                    return new Scope(
-                        query.RecordType,
-                        id,
-                        contactIds,
-                        [id],
-                        [.. ofOrganization.Select(v => v.Id)],
-                        [.. contacts, .. ofOrganization],
-                        [.. contactIds]);
-
-                default:
-                    return await db.Opportunities.AnyAsync(o => o.Id == id, cancellationToken)
-                        ? new Scope(query.RecordType, id, [], [], [id], [], [])
-                        : null;
-            }
-        }
-
         private static async Task<IEnumerable<Entry>> LoadActivitiesAsync(
-            ICrmDbContext db, Scope scope, Cursor? before, int take, CancellationToken cancellationToken)
+            ICrmDbContext db, TimelineScope scope, Cursor? before, int take, CancellationToken cancellationToken)
         {
-            var activities = db.Activities.AsNoTracking().Where(a =>
-                scope.ContactIds.Contains(a.ContactId)
-                || scope.OrganizationIds.Contains(a.OrganizationId)
-                || scope.OpportunityIds.Contains(a.OpportunityId));
+            var activities = scope.Activities(db);
 
             if (before is not null)
             {
@@ -228,7 +175,7 @@ public static class GetTimeline
         }
 
         private static async Task<IEnumerable<Entry>> LoadTasksCreatedAsync(
-            ICrmDbContext db, Scope scope, Cursor? before, int take, CancellationToken cancellationToken)
+            ICrmDbContext db, TimelineScope scope, Cursor? before, int take, CancellationToken cancellationToken)
         {
             var tasks = db.Tasks.AsNoTracking().Where(t =>
                 scope.ContactIds.Contains(t.ContactId)
@@ -261,7 +208,7 @@ public static class GetTimeline
         }
 
         private static async Task<IEnumerable<Entry>> LoadTasksCompletedAsync(
-            ICrmDbContext db, Scope scope, Cursor? before, int take, CancellationToken cancellationToken)
+            ICrmDbContext db, TimelineScope scope, Cursor? before, int take, CancellationToken cancellationToken)
         {
             var tasks = db.Tasks.AsNoTracking().Where(t =>
                 t.CompletedAt != null
@@ -299,7 +246,7 @@ public static class GetTimeline
         /// left out: it appears as its own note.
         /// </summary>
         private static async Task<IEnumerable<Entry>> LoadEnrichmentsAsync(
-            ICrmDbContext db, Scope scope, Cursor? before, int take, CancellationToken cancellationToken)
+            ICrmDbContext db, TimelineScope scope, Cursor? before, int take, CancellationToken cancellationToken)
         {
             var organizationIds = scope.OrganizationIds.Select(id => id!.Value).ToList();
             if (organizationIds.Count == 0)
@@ -358,7 +305,7 @@ public static class GetTimeline
         /// <paramref name="take"/> are found (invisible changes such as a new phone number are skipped).
         /// </summary>
         private static async Task<IEnumerable<Entry>> LoadAuditEntriesAsync(
-            ICrmDbContext db, AppClock clock, Scope scope, Cursor? before, int take, CancellationToken cancellationToken)
+            ICrmDbContext db, AppClock clock, TimelineScope scope, Cursor? before, int take, CancellationToken cancellationToken)
         {
             var visible = new List<AuditEntry>();
             var position = before;
@@ -424,58 +371,13 @@ public static class GetTimeline
             });
         }
 
-        private static bool IsVisible(AuditEntry entry, Scope scope) => entry.Action switch
+        private static bool IsVisible(AuditEntry entry, TimelineScope scope) => entry.Action switch
         {
             AuditAction.Created => !scope.WithoutCreated.Contains(entry.EntityId),
             AuditAction.Archived => true,
             AuditAction.Updated => entry.Changes.Any(TimelineAuditFilter.IsVisible),
             _ => false,
         };
-    }
-
-    /// <summary>The records whose entries make up one timeline.</summary>
-    private sealed class Scope(
-        TimelineRecordType recordType,
-        Guid recordId,
-        List<Guid> contactIds,
-        List<Guid> organizationIds,
-        List<Guid> opportunityIds,
-        List<Via> related,
-        HashSet<Guid> withoutCreated)
-    {
-        private readonly Dictionary<Guid, Via> _related = related.ToDictionary(v => v.Id);
-
-        // Nullable element types so that EF translates Contains on the nullable foreign keys to "= ANY (…)".
-        public List<Guid?> ContactIds { get; } = [.. contactIds.Select(id => (Guid?)id)];
-
-        public List<Guid?> OrganizationIds { get; } = [.. organizationIds.Select(id => (Guid?)id)];
-
-        public List<Guid?> OpportunityIds { get; } = [.. opportunityIds.Select(id => (Guid?)id)];
-
-        /// <summary>Records whose „Angelegt“ entry is hidden (contacts in the organization timeline).</summary>
-        public HashSet<Guid> WithoutCreated { get; } = withoutCreated;
-
-        /// <summary><c>null</c> for a direct reference, otherwise the related record.</summary>
-        public Via? ViaFor(LinkedRecords linkedTo)
-        {
-            var direct = recordType switch
-            {
-                TimelineRecordType.Contact => linkedTo.ContactId,
-                TimelineRecordType.Organization => linkedTo.OrganizationId,
-                _ => linkedTo.OpportunityId,
-            };
-
-            if (direct == recordId)
-            {
-                return null;
-            }
-
-            return new[] { linkedTo.ContactId, linkedTo.OpportunityId, linkedTo.OrganizationId }
-                .Select(id => id is { } value ? _related.GetValueOrDefault(value) : null)
-                .FirstOrDefault(v => v is not null);
-        }
-
-        public Via? ViaFor(Guid entityId) => entityId == recordId ? null : _related.GetValueOrDefault(entityId);
     }
 
     /// <summary>

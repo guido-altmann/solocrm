@@ -5,12 +5,14 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using SoloCrm.Application.Abstractions;
 using SoloCrm.Application.Features.Enrichment;
 using SoloCrm.Application.Features.Mail;
 using SoloCrm.Application.Features.Nextcloud;
 using SoloCrm.Application.Features.Webhooks;
+using SoloCrm.Infrastructure.ActivitySummaries;
 using SoloCrm.Infrastructure.Enrichment;
 using SoloCrm.Infrastructure.Identity;
 using SoloCrm.Infrastructure.Mail;
@@ -54,7 +56,9 @@ public static class DependencyInjection
         services.Configure<MailSyncOptions>(configuration.GetSection(MailSyncOptions.SectionName));
         services.AddTransient(sp => sp.GetRequiredService<IOptions<MailSyncOptions>>().Value);
         services.AddMailSource(configuration);
+        services.AddFoundryProject(configuration);
         services.AddEnrichmentAgent(configuration);
+        services.AddActivitySummarizer(configuration);
         services.AddSingleton<IAppSettings, AppSettings>();
 
         services.AddWebhooks(configuration);
@@ -114,13 +118,50 @@ public static class DependencyInjection
 
         services.AddSingleton<IFoundryAgent>(sp => new FoundryAgent(sp.GetRequiredService<ProjectResponsesClient>()));
         services.AddSingleton<IEnrichmentProvider, FoundryEnrichmentProvider>();
-        services.AddSingleton(_ =>
+        services.AddSingleton(sp =>
         {
-            var project = new AIProjectClient(new Uri(options.ProjectEndpoint!), new DefaultAzureCredential());
             // The agent is referenced in the request body (project-level Responses API), so it works for every agent of the
             // project; the dedicated agent endpoint only exists for published agents and answers 404 otherwise.
-            return project.ProjectOpenAIClient.GetProjectResponsesClientForAgent(new AgentReference(options.AgentName!));
+            return sp.GetRequiredService<AIProjectClient>().ProjectOpenAIClient
+                .GetProjectResponsesClientForAgent(new AgentReference(options.AgentName!));
         });
+    }
+
+    /// <summary>
+    /// The Foundry project shared by the enrichment agent and the summary model, if <c>Ai:ProjectEndpoint</c> is set. Signs
+    /// in with <c>DefaultAzureCredential</c>; creating the client makes no network call.
+    /// </summary>
+    private static void AddFoundryProject(this IServiceCollection services, IConfiguration configuration)
+    {
+        var options = configuration.GetSection(AiOptions.SectionName).Get<AiOptions>() ?? new AiOptions();
+        if (options.HasProject)
+        {
+            services.AddSingleton(_ => new AIProjectClient(new Uri(options.ProjectEndpoint!), new DefaultAzureCredential()));
+        }
+    }
+
+    /// <summary>
+    /// The model deployment for the activity summary (ADR-017) if <c>Ai:SummaryModel</c> is set up. Without it the summary
+    /// card stays hidden and <see cref="IActivitySummarizer"/> refuses every call.
+    /// </summary>
+    private static void AddActivitySummarizer(this IServiceCollection services, IConfiguration configuration)
+    {
+        var options = configuration.GetSection(AiOptions.SectionName).Get<AiOptions>() ?? new AiOptions();
+        services.AddSingleton<IActivitySummaryAvailability>(new ActivitySummaryAvailability(options.IsSummaryConfigured));
+        if (!options.IsSummaryConfigured)
+        {
+            services.AddSingleton<IActivitySummarizer, NotConfiguredActivitySummarizer>();
+            return;
+        }
+
+        var model = options.SummaryModel!.Trim();
+        services.AddSingleton<IFoundryModel>(sp => new FoundryModel(
+            sp.GetRequiredService<AIProjectClient>().ProjectOpenAIClient.GetProjectResponsesClientForModel(model)));
+        services.AddSingleton<IActivitySummarizer>(sp => new FoundryActivitySummarizer(
+            sp.GetRequiredService<IFoundryModel>(),
+            model,
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<ILogger<FoundryActivitySummarizer>>()));
     }
 
     /// <summary>
