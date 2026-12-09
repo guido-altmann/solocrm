@@ -1,5 +1,6 @@
 @page "/settings"
 @page "/settings/{Tab}"
+@using SoloCrm.Domain.CustomProperties
 @inject NavigationManager Navigation
 
 <PageTitle>Einstellungen · SoloCRM</PageTitle>
@@ -36,6 +37,13 @@
             <MudItem xs="12"><ImportSettingsSection /></MudItem>
         </MudGrid>
     </MudTabPanel>
+    <MudTabPanel Text="Felder" Icon="@Icons.Material.Outlined.DynamicForm">
+        <MudGrid Spacing="4">
+            <MudItem xs="12" lg="6"><CustomPropertySettingsSection EntityType="PropertyEntityType.Contact" /></MudItem>
+            <MudItem xs="12" lg="6"><CustomPropertySettingsSection EntityType="PropertyEntityType.Organization" /></MudItem>
+            <MudItem xs="12" lg="6"><CustomPropertySettingsSection EntityType="PropertyEntityType.Opportunity" /></MudItem>
+        </MudGrid>
+    </MudTabPanel>
     <MudTabPanel Text="Konto" Icon="@Icons.Material.Outlined.AccountCircle">
         <MudGrid Spacing="4">
             <MudItem xs="12" lg="6"><AccountSettingsSection /></MudItem>
@@ -45,7 +53,7 @@
 
 @code {
     /// <summary>URL segment of each tab, in the order of the panels; <c>/settings</c> opens the first one.</summary>
-    public static readonly IReadOnlyList<string> Tabs = ["pipeline", "integrations", "api", "data", "account"];
+    public static readonly IReadOnlyList<string> Tabs = ["pipeline", "integrations", "api", "data", "fields", "account"];
 
     /// <summary>Tab with the email section, the target of the Microsoft sign-in.</summary>
     public const string MailTab = "integrations";

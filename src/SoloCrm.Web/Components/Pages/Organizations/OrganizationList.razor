@@ -1,6 +1,8 @@
 @page "/organizations"
 @using SoloCrm.Application.Abstractions
+@using SoloCrm.Application.Features.CustomProperties
 @using SoloCrm.Application.Features.Organizations
+@using SoloCrm.Domain.CustomProperties
 @using SoloCrm.Domain.Organizations
 @implements IDisposable
 @inject IQueryHandler<GetOrganizations.Query, GetOrganizations.Result> GetOrganizationsHandler
@@ -36,6 +38,7 @@
                 }
             </MudSelect>
             <TagFilter Selected="_tagIds" SelectedChanged="OnTagsChanged" Style="min-width: 180px; max-width: 280px;" />
+            <CustomPropertyFilterInput EntityType="PropertyEntityType.Organization" Filters="_propertyFilters" FiltersChanged="OnPropertyFiltersChanged" />
             <MudSwitch T="bool" Value="_includeArchived" ValueChanged="OnIncludeArchivedChanged" Color="Color.Primary" Class="mb-n1"
                        Label="Archivierte anzeigen" />
         </MudStack>
@@ -101,9 +104,10 @@
     private string? _search;
     private OrganizationType? _type;
     private IReadOnlyCollection<Guid> _tagIds = [];
+    private IReadOnlyList<CustomPropertyFilter> _propertyFilters = [];
     private bool _includeArchived;
 
-    private bool IsFiltered => !string.IsNullOrWhiteSpace(_search) || _type is not null || _tagIds.Count > 0;
+    private bool IsFiltered => !string.IsNullOrWhiteSpace(_search) || _type is not null || _tagIds.Count > 0 || _propertyFilters.Count > 0;
 
     protected override void OnInitialized() => QuickAdd.OrganizationCreated += OnOrganizationCreated;
 
@@ -116,7 +120,7 @@
         GetOrganizations.SortField? sortBy = Enum.TryParse<GetOrganizations.SortField>(sort?.SortBy, out var field) ? field : null;
 
         var result = await GetOrganizationsHandler.Handle(
-            new GetOrganizations.Query(_search, _type, _includeArchived, sortBy, sort?.Descending ?? false, state.Page, state.PageSize, _tagIds),
+            new GetOrganizations.Query(_search, _type, _includeArchived, sortBy, sort?.Descending ?? false, state.Page, state.PageSize, _tagIds, _propertyFilters),
             cancellationToken);
 
         if (result.IsFailure)
@@ -137,6 +141,12 @@
     private async Task OnTypeChanged(OrganizationType? type)
     {
         _type = type;
+        await ReloadAsync();
+    }
+
+    private async Task OnPropertyFiltersChanged(IReadOnlyList<CustomPropertyFilter> filters)
+    {
+        _propertyFilters = filters;
         await ReloadAsync();
     }
 

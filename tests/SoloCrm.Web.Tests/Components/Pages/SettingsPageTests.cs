@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using MudBlazor;
 using MudBlazor.Services;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Web.Components.Pages.Settings;
 
 namespace SoloCrm.Web.Tests.Components.Pages;
@@ -25,6 +26,7 @@ public sealed class SettingsPageTests : BunitContext
         ComponentFactories.AddStub<WebhookSettingsSection>();
         ComponentFactories.AddStub<ImportSettingsSection>();
         ComponentFactories.AddStub<AccountSettingsSection>();
+        ComponentFactories.AddStub<CustomPropertySettingsSection>();
     }
 
     [Fact]
@@ -43,6 +45,7 @@ public sealed class SettingsPageTests : BunitContext
     [InlineData("integrations", "Verbindungen")]
     [InlineData("api", "Schnittstellen")]
     [InlineData("data", "Daten")]
+    [InlineData("fields", "Felder")]
     [InlineData("ACCOUNT", "Konto")]
     public void Render_TabInRoute_OpensOnlyThatTab(string tab, string label)
     {
@@ -50,6 +53,16 @@ public sealed class SettingsPageTests : BunitContext
 
         page.Find(".mud-tab-active").TextContent.Trim().Should().Be(label);
         page.FindComponents<Stub<StageSettingsSection>>().Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Render_FieldsTab_ShowsOneSectionPerEntityType()
+    {
+        var page = Render<SettingsPage>(p => p.Add(x => x.Tab, "fields"));
+
+        page.FindComponents<Stub<CustomPropertySettingsSection>>()
+            .Select(s => s.Instance.Parameters.Get(x => x.EntityType))
+            .Should().Equal(PropertyEntityType.Contact, PropertyEntityType.Organization, PropertyEntityType.Opportunity);
     }
 
     [Fact]

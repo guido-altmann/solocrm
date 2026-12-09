@@ -1,7 +1,9 @@
 @page "/contacts"
 @using SoloCrm.Application.Abstractions
 @using SoloCrm.Application.Features.Contacts
+@using SoloCrm.Application.Features.CustomProperties
 @using SoloCrm.Domain.Common
+@using SoloCrm.Domain.CustomProperties
 @implements IDisposable
 @inject IQueryHandler<GetContacts.Query, GetContacts.Result> GetContactsHandler
 @inject ICommandHandler<ArchiveContact.Command, ArchiveContact.Result> ArchiveHandler
@@ -31,6 +33,7 @@
             <OrganizationAutocomplete Value="_organization" ValueChanged="OnOrganizationChanged" Margin="Margin.None"
                                       Style="max-width: 260px;" />
             <TagFilter Selected="_tagIds" SelectedChanged="OnTagsChanged" Style="min-width: 180px; max-width: 280px;" />
+            <CustomPropertyFilterInput EntityType="PropertyEntityType.Contact" Filters="_propertyFilters" FiltersChanged="OnPropertyFiltersChanged" />
             <MudSelect T="LeadSource?" Value="_source" ValueChanged="OnSourceChanged" Label="Quelle" Dense="true"
                        Clearable="true" Style="max-width: 180px;">
                 @foreach (var source in Enum.GetValues<LeadSource>())
@@ -99,10 +102,11 @@
     private OrganizationOption? _organization;
     private LeadSource? _source;
     private IReadOnlyCollection<Guid> _tagIds = [];
+    private IReadOnlyList<CustomPropertyFilter> _propertyFilters = [];
     private bool _includeArchived;
 
     private bool IsFiltered =>
-        !string.IsNullOrWhiteSpace(_search) || _organization is not null || _source is not null || _tagIds.Count > 0;
+        !string.IsNullOrWhiteSpace(_search) || _organization is not null || _source is not null || _tagIds.Count > 0 || _propertyFilters.Count > 0;
 
     protected override void OnInitialized() => QuickAdd.ContactCreated += OnContactCreated;
 
@@ -118,7 +122,8 @@
             sort?.Descending ?? false,
             state.Page,
             state.PageSize,
-            _tagIds);
+            _tagIds,
+            _propertyFilters);
 
         var result = await GetContactsHandler.Handle(query, cancellationToken);
 
@@ -155,6 +160,12 @@
     private async Task OnSourceChanged(LeadSource? source)
     {
         _source = source;
+        await ReloadAsync();
+    }
+
+    private async Task OnPropertyFiltersChanged(IReadOnlyList<CustomPropertyFilter> filters)
+    {
+        _propertyFilters = filters;
         await ReloadAsync();
     }
 

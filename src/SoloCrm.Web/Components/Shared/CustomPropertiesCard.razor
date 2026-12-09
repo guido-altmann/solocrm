@@ -1,0 +1,106 @@
+@using SoloCrm.Application.Abstractions
+@using SoloCrm.Application.Features.CustomProperties
+@using SoloCrm.Domain.CustomProperties
+@inject IQueryHandler<GetCustomProperties.Query, GetCustomProperties.Result> GetHandler
+@inject ICommandHandler<SetCustomProperties.Command, SetCustomProperties.Result> SetHandler
+
+@* „Weitere Felder“ of a detail view (SPEC 2.7, S5): every custom property of the entity type in its order, edited
+   inline like the master data. Hidden while the type has no custom properties. *@
+@if (_items is { Count: > 0 })
+{
+    <MudPaper Outlined="true" Class="pa-4" data-section="custom-properties">
+        <MudText Typo="Typo.h6" Class="mb-2">Weitere Felder</MudText>
+        <MudStack Spacing="1">
+            @foreach (var item in _items)
+            {
+                var definition = item.Definition;
+                var key = definition.Key;
+                switch (definition.Type)
+                {
+                    case PropertyType.Number:
+                        <InlineDecimal @key="key" Label="@definition.Label" Field="@key" Value="CustomPropertyText.AsNumber(item.Value)"
+                                       Display="@(item.Value is null ? null : CustomPropertyText.Display(definition.Type, item.Value))"
+                                       Save="@(v => SaveAsync(key, v is { } number ? PropertyValue.Of(number) : null))" />
+                        break;
+                    case PropertyType.Date:
+                        <InlineDate @key="key" Label="@definition.Label" Field="@key" Value="CustomPropertyText.AsDate(item.Value)"
+                                    Save="@(v => SaveAsync(key, v is { } date ? PropertyValue.Of(date) : null))" />
+                        break;
+                    case PropertyType.Boolean:
+                        <InlineCheckbox @key="key" Label="@definition.Label" Field="@key" Value="@(item.Value is not null)"
+                                        Save="@(v => SaveAsync(key, v ? PropertyValue.True : null))" />
+                        break;
+                    case PropertyType.Select:
+                        <InlineSelect @key="key" T="string" Label="@definition.Label" Field="@key" Value="@CustomPropertyText.AsText(item.Value)"
+                                      Options="definition.Options" TextOf="o => o" Clearable="true"
+                                      Save="@(v => SaveAsync(key, v is null ? null : PropertyValue.Of(v)))" />
+                        break;
+                    case PropertyType.Url:
+                        <InlineText @key="key" Label="@definition.Label" Field="@key" Value="@CustomPropertyText.AsText(item.Value)"
+                                    InputType="InputType.Url" MaxLength="@PropertyFormat.UrlMaxLength"
+                                    Save="@(v => SaveAsync(key, PropertyValue.Of(v ?? "")))">
+                            <DisplayTemplate>
+                                <span @onclick:stopPropagation="true">
+                                    <MudLink Href="@context" Target="_blank" rel="noopener noreferrer">@context</MudLink>
+                                </span>
+                            </DisplayTemplate>
+                        </InlineText>
+                        break;
+                    default:
+                        <InlineText @key="key" Label="@definition.Label" Field="@key" Value="@CustomPropertyText.AsText(item.Value)"
+                                    Multiline="@(definition.Type == PropertyType.LongText)"
+                                    MaxLength="@(definition.Type == PropertyType.LongText ? PropertyFormat.LongTextMaxLength : PropertyFormat.TextMaxLength)"
+                                    Save="@(v => SaveAsync(key, PropertyValue.Of(v ?? "")))" />
+                        break;
+                }
+            }
+        </MudStack>
+    </MudPaper>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public PropertyEntityType EntityType { get; set; }
+
+    [Parameter, EditorRequired]
+    public Guid RecordId { get; set; }
+
+    private IReadOnlyList<GetCustomProperties.Item>? _items;
+    private Guid _loadedFor;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_loadedFor != RecordId)
+        {
+            await ReloadAsync();
+        }
+    }
+
+    /// <summary>Reads the values again, e.g. after an accepted enrichment suggestion filled a system property.</summary>
+    public async Task ReloadAsync()
+    {
+        _loadedFor = RecordId;
+        var result = await GetHandler.Handle(new GetCustomProperties.Query(EntityType, RecordId), CancellationToken.None);
+        _items = result.IsSuccess ? result.Value.Items : [];
+        StateHasChanged();
+    }
+
+    private async Task<Error?> SaveAsync(string key, PropertyValue? value)
+    {
+        var result = await SetHandler.Handle(
+            new SetCustomProperties.Command(EntityType, RecordId, new Dictionary<string, PropertyValue?> { [key] = value }),
+            CancellationToken.None);
+        if (result.IsFailure)
+        {
+            return result.Error;
+        }
+
+        var values = result.Value.Values;
+        _items = _items!
+            .Select(i => i with { Value = values.TryGetValue(i.Definition.Key, out var stored) ? stored : null })
+            .ToList();
+        // The save is triggered by an event of the field, so this card does not re-render on its own.
+        StateHasChanged();
+        return null;
+    }
+}
