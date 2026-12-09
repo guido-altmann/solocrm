@@ -15,6 +15,7 @@ internal static class ApiResults
         ["NewOrganizationName"] = "organizationName",
         ["PageIndex"] = "page",
         ["TagIds"] = "tag",
+        ["CustomPropertyFilters"] = ApiCustomProperties.FilterParameter,
     };
 
     public static IResult Problem(Error error)
@@ -60,6 +61,13 @@ internal static class ApiResults
         if (property.StartsWith(addressPrefix, StringComparison.Ordinal))
         {
             property = property[addressPrefix.Length..];
+        }
+
+        // Custom property errors (CustomProperties.<key>) keep the key as it is: it is the address in the API.
+        const string customPrefix = "CustomProperties.";
+        if (property.StartsWith(customPrefix, StringComparison.Ordinal))
+        {
+            return $"{ApiCustomProperties.Field}.{property[customPrefix.Length..]}";
         }
 
         return FieldNames.TryGetValue(property, out var name) ? name : JsonNamingPolicy.CamelCase.ConvertName(property);

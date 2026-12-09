@@ -51,7 +51,8 @@ public static class GetContacts
         LeadSource? Source,
         bool IsArchived,
         DateTimeOffset CreatedAt,
-        IReadOnlyList<TagRef> Tags);
+        IReadOnlyList<TagRef> Tags,
+        IReadOnlyDictionary<string, PropertyValue>? CustomProperties = null);
 
     public sealed record Result(IReadOnlyList<Item> Items, int TotalCount);
 
@@ -143,7 +144,8 @@ public static class GetContacts
                         .Where(t => t.ContactId == c.Id)
                         .OrderBy(t => t.Tag!.Name)
                         .Select(t => new TagRef(t.TagId, t.Tag!.Name, t.Tag.Color))
-                        .ToList()))
+                        .ToList(),
+                    c.CustomProperties))
                 .ToListAsync(cancellationToken);
 
             return new Result(items, totalCount);

@@ -88,7 +88,8 @@ Testen: In SoloCRM *Test senden* beim Webhook klicken. Das sendet ein signiertes
   "lastName": "{{ $json.lastName }}",
   "email": "{{ $json.email }}",
   "organizationName": "{{ $json.company }}",
-  "source": "Website"
+  "source": "Website",
+  "customProperties": { "kundenstufe": "Gold" }
 }
 ```
 
@@ -97,7 +98,9 @@ Antworten:
 - `201` mit dem angelegten Kontakt.
 - `organizationName` übernimmt eine bestehende Organisation gleichen Namens (Groß-/Kleinschreibung egal); sonst wird eine neue angelegt.
 - `409` mit `code: "Contact.DuplicateEmail"`, wenn die E-Mail schon existiert. In n8n „Continue On Fail“ aktivieren und den Fall gezielt behandeln.
-- `400` liefert Validierungsfehler je Feld, z. B. `errors.email`.
+- `400` liefert Validierungsfehler je Feld, z. B. `errors.email`, bei eigenen Feldern `errors["customProperties.kundenstufe"]`. Bei einem Fehler wird nichts angelegt.
+
+**Eigene Felder** (SPEC 2.7): `customProperties` enthält Key und Wert; die Keys stehen in den Einstellungen unter „Felder“ oder liefert `GET /api/v1/property-definitions?entityType=Contact`. Werte sind Text, Zahl, `true` oder ein Datum als `JJJJ-MM-TT`; `null` oder `false` leert ein Feld. Im `PATCH` ändern sich nur die gesendeten Keys. Listen filtern mit `customProperty=kundenstufe:Gold` (mehrfach angebbar, UND-verknüpft) oder `customProperty=kundenstufe:*` (ausgefüllt).
 
 Weitere Endpunkte (Organisationen, Anfragen mit Phasenwechsel per `PATCH`, Aufgaben, Aktivitäten) beschreibt die API-Referenz unter `/scalar/v1`. Sie ist nur nach dem Login erreichbar.
 

@@ -40,8 +40,14 @@ public static class CustomPropertyErrors
         $"Die Option „{option}“ wird noch bei {count} {(count == 1 ? "Datensatz" : "Datensätzen")} verwendet.");
 }
 
+/// <summary>A checked value for a property; <c>null</c> clears it.</summary>
+internal sealed record CustomPropertyChange(PropertyDefinition Definition, PropertyValue? Value);
+
 internal static class CustomPropertyRules
 {
+    /// <summary>Error prefix for custom property values in commands that also carry fixed fields.</summary>
+    public const string ErrorPrefix = "CustomProperties.";
+
     /// <summary>German message for a value that does not fit its property.</summary>
     public static string Message(PropertyValueError error) => error switch
     {
@@ -91,6 +97,64 @@ internal static class CustomPropertyRules
             PropertyEntityType.Organization => await db.Organizations.SingleOrDefaultAsync(o => o.Id == id, cancellationToken),
             _ => await db.Opportunities.SingleOrDefaultAsync(o => o.Id == id, cancellationToken),
         };
+
+    /// <summary>
+    /// Checks values against the properties of <paramref name="entityType"/> (SPEC 2.7). Errors name the key, prefixed with
+    /// <paramref name="errorPrefix"/> (e.g. <c>CustomProperties.</c> in commands with further fields).
+    /// </summary>
+    /// <returns>The properties with their normalized value (<c>null</c> clears), or the validation error.</returns>
+    public static async Task<Result<IReadOnlyList<CustomPropertyChange>>> NormalizeAsync(
+        ICrmDbContext db,
+        PropertyEntityType entityType,
+        IReadOnlyDictionary<string, PropertyValue?>? values,
+        string errorPrefix,
+        CancellationToken cancellationToken)
+    {
+        if (values is not { Count: > 0 })
+        {
+            return Result<IReadOnlyList<CustomPropertyChange>>.Success([]);
+        }
+
+        var keys = values.Keys.ToList();
+        var definitions = await db.PropertyDefinitions
+            .AsNoTracking()
+            .Where(d => d.EntityType == entityType && keys.Contains(d.Key))
+            .ToDictionaryAsync(d => d.Key, StringComparer.Ordinal, cancellationToken);
+
+        var errors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        var changes = new List<CustomPropertyChange>(keys.Count);
+        foreach (var (key, value) in values)
+        {
+            if (!definitions.TryGetValue(key, out var definition))
+            {
+                errors[errorPrefix + key] = ["Unbekanntes Feld."];
+            }
+            else if (value is null)
+            {
+                changes.Add(new(definition, null));
+            }
+            else if (definition.Format.TryNormalize(value, out var accepted, out var error))
+            {
+                changes.Add(new(definition, accepted));
+            }
+            else
+            {
+                errors[errorPrefix + key] = [Message(error)];
+            }
+        }
+
+        return errors.Count > 0
+            ? new ValidationError(errors)
+            : Result<IReadOnlyList<CustomPropertyChange>>.Success(changes);
+    }
+
+    public static void Apply(IHasCustomProperties record, IEnumerable<CustomPropertyChange> changes)
+    {
+        foreach (var change in changes)
+        {
+            record.SetCustomProperty(change.Definition, change.Value);
+        }
+    }
 
     public static Task<int> CountRecordsAsync(
         ICrmDbContext db, PropertyEntityType entityType, CustomPropertyCondition condition, CancellationToken cancellationToken) =>

@@ -4,10 +4,12 @@ using Microsoft.Extensions.Options;
 using SoloCrm.Application.Abstractions;
 using SoloCrm.Application.Features.Common;
 using SoloCrm.Application.Features.Contacts;
+using SoloCrm.Application.Features.CustomProperties;
 using SoloCrm.Application.Features.Organizations;
 using SoloCrm.Application.Features.Tags;
 using SoloCrm.Application.Features.Timeline;
 using SoloCrm.Domain.Common;
+using SoloCrm.Domain.CustomProperties;
 
 namespace SoloCrm.Web.Endpoints;
 
@@ -15,7 +17,7 @@ namespace SoloCrm.Web.Endpoints;
 internal static class ContactEndpoints
 {
     private static readonly string[] PatchFields =
-        ["firstName", "lastName", "email", "phone", "jobTitle", "linkedInUrl", "organizationId", "source", .. ApiAddress.Fields];
+        ["firstName", "lastName", "email", "phone", "jobTitle", "linkedInUrl", "organizationId", "source", ApiCustomProperties.Field, .. ApiAddress.Fields];
 
     public static void MapContactEndpoints(this RouteGroupBuilder api)
     {
@@ -32,7 +34,7 @@ internal static class ContactEndpoints
             .ProducesProblem(StatusCodes.Status404NotFound);
 
         group.MapGet("/{id:guid}/export", ExportAsync)
-            .WithSummary("DSGVO-Auskunft: alle Daten des Kontakts als JSON (US-19, formatVersion 1)")
+            .WithSummary("DSGVO-Auskunft: alle Daten des Kontakts als JSON (US-19, formatVersion 2)")
             .Produces<ExportContactData.Result>()
             .ProducesProblem(StatusCodes.Status404NotFound);
 
@@ -57,13 +59,21 @@ internal static class ContactEndpoints
         string[]? tag,
         int? page,
         int? pageSize,
+        string[]? customProperty,
         IQueryHandler<GetContacts.Query, GetContacts.Result> getContacts,
         IQueryHandler<GetTags.Query, GetTags.Result> getTags,
+        IQueryHandler<GetPropertyDefinitions.Query, GetPropertyDefinitions.Result> getDefinitions,
         CancellationToken cancellationToken)
     {
         if (ApiQuery.ValidatePaging(page, pageSize, out var pageIndex, out var size) is { } invalid)
         {
             return invalid;
+        }
+
+        var definitions = await ApiCustomProperties.DefinitionsAsync(getDefinitions, PropertyEntityType.Contact, cancellationToken);
+        if (ApiCustomProperties.ParseFilters(customProperty, definitions, out var filters) is { } invalidFilter)
+        {
+            return invalidFilter;
         }
 
         var (tagIds, matchesNothing) = await ApiQuery.ResolveTagsAsync(tag, getTags, cancellationToken);
@@ -73,12 +83,13 @@ internal static class ContactEndpoints
         }
 
         var result = await getContacts.Handle(
-            new GetContacts.Query(Search: search, PageIndex: pageIndex, PageSize: size, TagIds: tagIds), cancellationToken);
+            new GetContacts.Query(Search: search, PageIndex: pageIndex, PageSize: size, TagIds: tagIds, CustomPropertyFilters: filters), cancellationToken);
         return result.Match<IResult>(
             r => TypedResults.Ok(new PageResponse<ContactListItem>(
                 [.. r.Items.Select(c => new ContactListItem(
                     c.Id, c.FirstName, c.LastName, c.Email, c.Phone, c.JobTitle, c.OrganizationId, c.OrganizationName,
-                    c.Source, c.IsArchived, c.CreatedAt, TagResponse.From(c.Tags)))],
+                    c.Source, c.IsArchived, c.CreatedAt, TagResponse.From(c.Tags),
+                    ApiCustomProperties.ToResponse(definitions, c.CustomProperties)))],
                 pageIndex + 1,
                 size,
                 r.TotalCount)),
@@ -89,8 +100,9 @@ internal static class ContactEndpoints
         Guid id,
         IQueryHandler<GetContact.Query, GetContact.Result> getContact,
         IQueryHandler<GetRecordTags.Query, GetRecordTags.Result> getRecordTags,
+        IQueryHandler<GetCustomProperties.Query, GetCustomProperties.Result> getValues,
         CancellationToken cancellationToken) =>
-        LoadAsync(id, getContact, getRecordTags, created: false, cancellationToken);
+        LoadAsync(id, getContact, getRecordTags, getValues, created: false, cancellationToken);
 
     /// <summary>The same document as the download in the UI (iteration 6 decision 5); erasure is UI only.</summary>
     private static async Task<IResult> ExportAsync(
@@ -110,8 +122,16 @@ internal static class ContactEndpoints
         IQueryHandler<FindOrganizationByName.Query, FindOrganizationByName.Result> findOrganization,
         IQueryHandler<GetContact.Query, GetContact.Result> getContact,
         IQueryHandler<GetRecordTags.Query, GetRecordTags.Result> getRecordTags,
+        IQueryHandler<GetCustomProperties.Query, GetCustomProperties.Result> getValues,
         CancellationToken cancellationToken)
     {
+        var customErrors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        var customProperties = ApiCustomProperties.Parse(request.CustomProperties, customErrors);
+        if (customErrors.Count > 0)
+        {
+            return ApiResults.ValidationProblem(customErrors);
+        }
+
         var organizationId = request.OrganizationId;
         string? newOrganizationName = null;
         if (organizationId is null && !string.IsNullOrWhiteSpace(request.OrganizationName))
@@ -138,11 +158,12 @@ internal static class ContactEndpoints
                 newOrganizationName,
                 request.Source,
                 new AddressData(request.Street, request.Street2, request.PostalCode, request.City, request.Region, request.CountryCode),
-                request.OrganizationFromEmailDomain),
+                request.OrganizationFromEmailDomain,
+                CustomProperties: customProperties),
             cancellationToken);
 
         return result.IsSuccess
-            ? await LoadAsync(result.Value.Id, getContact, getRecordTags, created: true, cancellationToken, ToResponse(result.Value.DomainOrganization))
+            ? await LoadAsync(result.Value.Id, getContact, getRecordTags, getValues, created: true, cancellationToken, ToResponse(result.Value.DomainOrganization))
             : ApiResults.Problem(result.Error);
     }
 
@@ -153,6 +174,7 @@ internal static class ContactEndpoints
         IQueryHandler<GetContact.Query, GetContact.Result> getContact,
         ICommandHandler<UpdateContact.Command, UpdateContact.Result> updateContact,
         IQueryHandler<GetRecordTags.Query, GetRecordTags.Result> getRecordTags,
+        IQueryHandler<GetCustomProperties.Query, GetCustomProperties.Result> getValues,
         CancellationToken cancellationToken)
     {
         var current = await getContact.Handle(new GetContact.Query(id), cancellationToken);
@@ -174,7 +196,11 @@ internal static class ContactEndpoints
             patch.Value("organizationId", c.OrganizationId),
             null,
             patch.Value<LeadSource?>("source", c.Source),
-            ApiAddress.Patch(patch, c.Address));
+            ApiAddress.Patch(patch, c.Address))
+        {
+            CustomProperties = await ApiCustomProperties.PatchAsync(
+                body, patch, getValues, PropertyEntityType.Contact, id, cancellationToken),
+        };
         if (!patch.IsValid)
         {
             return patch.ValidationProblem();
@@ -182,7 +208,7 @@ internal static class ContactEndpoints
 
         var result = await updateContact.Handle(command, cancellationToken);
         return result.IsSuccess
-            ? await LoadAsync(id, getContact, getRecordTags, created: false, cancellationToken)
+            ? await LoadAsync(id, getContact, getRecordTags, getValues, created: false, cancellationToken)
             : ApiResults.Problem(result.Error);
     }
 
@@ -190,6 +216,7 @@ internal static class ContactEndpoints
         Guid id,
         IQueryHandler<GetContact.Query, GetContact.Result> getContact,
         IQueryHandler<GetRecordTags.Query, GetRecordTags.Result> getRecordTags,
+        IQueryHandler<GetCustomProperties.Query, GetCustomProperties.Result> getValues,
         bool created,
         CancellationToken cancellationToken,
         DomainOrganizationResponse? domainOrganization = null)
@@ -205,7 +232,9 @@ internal static class ContactEndpoints
         var detail = new ContactDetail(
             c.Id, c.FirstName, c.LastName, c.Email, c.Phone, c.JobTitle, c.LinkedInUrl, c.OrganizationId, c.OrganizationName,
             c.Source, c.IsArchived, c.Address.Street, c.Address.Street2, c.Address.PostalCode, c.Address.City, c.Address.Region,
-            c.Address.CountryCode, tags.IsSuccess ? TagResponse.From(tags.Value.Items) : [], domainOrganization);
+            c.Address.CountryCode, tags.IsSuccess ? TagResponse.From(tags.Value.Items) : [],
+            ApiCustomProperties.ToResponse(await ApiCustomProperties.ValuesAsync(getValues, PropertyEntityType.Contact, id, cancellationToken)),
+            domainOrganization);
 
         return created ? TypedResults.Created($"{ApiEndpoints.BasePath}/contacts/{id}", detail) : TypedResults.Ok(detail);
     }

@@ -1,9 +1,11 @@
 using FluentValidation;
 using SoloCrm.Application.Abstractions;
 using SoloCrm.Application.Features.Common;
+using SoloCrm.Application.Features.CustomProperties;
 using SoloCrm.Application.Features.Enrichment;
 using SoloCrm.Domain.Common;
 using SoloCrm.Domain.Contacts;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Domain.Enrichment;
 using SoloCrm.Domain.Organizations;
 
@@ -31,7 +33,8 @@ public static class CreateContact
         string? NewOrganizationName = null,
         LeadSource? Source = null,
         AddressData? Address = null,
-        bool OrganizationFromEmailDomain = false) : IContactFields;
+        bool OrganizationFromEmailDomain = false,
+        IReadOnlyDictionary<string, PropertyValue?>? CustomProperties = null) : IContactFields;
 
     /// <param name="DomainOrganization">What happened with the organization of the e-mail domain; <c>null</c> if nothing.</param>
     public sealed record Result(Guid Id, DomainOrganization? DomainOrganization = null);
@@ -80,6 +83,13 @@ public static class CreateContact
 
             await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
 
+            var customProperties = await CustomPropertyRules.NormalizeAsync(
+                db, PropertyEntityType.Contact, command.CustomProperties, CustomPropertyRules.ErrorPrefix, cancellationToken);
+            if (customProperties.IsFailure)
+            {
+                return customProperties.Error;
+            }
+
             if (await ContactRules.IsEmailTakenAsync(db, command.Email, null, cancellationToken))
             {
                 return ContactErrors.DuplicateEmail;
@@ -107,6 +117,7 @@ public static class CreateContact
                 command.Address?.ToAddress());
 
             db.Contacts.Add(contact);
+            CustomPropertyRules.Apply(contact, customProperties.Value);
             await db.SaveChangesAsync(cancellationToken);
 
             return new Result(contact.Id, domainOrganization);

@@ -2,6 +2,8 @@ using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using SoloCrm.Application.Abstractions;
 using SoloCrm.Application.Features.Common;
+using SoloCrm.Application.Features.CustomProperties;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Domain.Organizations;
 
 namespace SoloCrm.Application.Features.Organizations;
@@ -19,7 +21,8 @@ public static class UpdateOrganization
         AddressData? Address,
         string? Notes,
         string? Phone,
-        string? Email) : IOrganizationFields;
+        string? Email,
+        IReadOnlyDictionary<string, PropertyValue?>? CustomProperties = null) : IOrganizationFields;
 
     public sealed record Result(Guid Id);
 
@@ -49,8 +52,16 @@ public static class UpdateOrganization
                 return OrganizationErrors.NotFound;
             }
 
+            var customProperties = await CustomPropertyRules.NormalizeAsync(
+                db, PropertyEntityType.Organization, command.CustomProperties, CustomPropertyRules.ErrorPrefix, cancellationToken);
+            if (customProperties.IsFailure)
+            {
+                return customProperties.Error;
+            }
+
             organization.Update(
                 command.Name!, command.Type, command.Website, command.Address?.ToAddress(), command.Notes, command.Phone, command.Email);
+            CustomPropertyRules.Apply(organization, customProperties.Value);
             await db.SaveChangesAsync(cancellationToken);
 
             return new Result(organization.Id);

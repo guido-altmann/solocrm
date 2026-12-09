@@ -2,7 +2,9 @@ using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using SoloCrm.Application.Abstractions;
 using SoloCrm.Application.Features.Common;
+using SoloCrm.Application.Features.CustomProperties;
 using SoloCrm.Domain.Common;
+using SoloCrm.Domain.CustomProperties;
 
 namespace SoloCrm.Application.Features.Contacts;
 
@@ -22,7 +24,8 @@ public static class UpdateContact
         Guid? OrganizationId,
         string? NewOrganizationName,
         LeadSource? Source,
-        AddressData? Address) : IContactFields;
+        AddressData? Address,
+        IReadOnlyDictionary<string, PropertyValue?>? CustomProperties = null) : IContactFields;
 
     public sealed record Result(Guid Id, Guid? OrganizationId);
 
@@ -52,6 +55,13 @@ public static class UpdateContact
                 return ContactErrors.NotFound;
             }
 
+            var customProperties = await CustomPropertyRules.NormalizeAsync(
+                db, PropertyEntityType.Contact, command.CustomProperties, CustomPropertyRules.ErrorPrefix, cancellationToken);
+            if (customProperties.IsFailure)
+            {
+                return customProperties.Error;
+            }
+
             if (await ContactRules.IsEmailTakenAsync(db, command.Email, contact.Id, cancellationToken))
             {
                 return ContactErrors.DuplicateEmail;
@@ -73,6 +83,7 @@ public static class UpdateContact
                 organization.Value,
                 command.Source);
             contact.ChangeAddress(command.Address?.ToAddress() ?? Address.Empty);
+            CustomPropertyRules.Apply(contact, customProperties.Value);
 
             await db.SaveChangesAsync(cancellationToken);
 

@@ -71,6 +71,7 @@ public static class ApiEndpoints
         api.MapActivityEndpoints();
         api.MapTaskEndpoints();
         api.MapStageEndpoints();
+        api.MapPropertyDefinitionEndpoints();
         api.MapFallback(() => ApiResults.NotFound("Unbekannter Endpunkt.")).ExcludeFromDescription();
 
         // Without explicit authorization metadata, the fallback policy (cookie login) protects both (decision 5).

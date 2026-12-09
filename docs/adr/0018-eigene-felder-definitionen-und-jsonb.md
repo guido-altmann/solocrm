@@ -1,6 +1,6 @@
 # ADR-018: Eigene Felder (Custom Properties) als Definitionen mit typisierten Werten in jsonb
 
-**Status:** Proposed
+**Status:** Accepted
 **Datum:** 2026-12-09
 **Entscheider:** Guido Altmann
 
@@ -29,3 +29,10 @@ Randbedingungen: ein Nutzer, < 100k Datensätze; Werte sollen über Audit, Suche
 - Leichter: neue Feldtypen sind eine Erweiterung von `PropertyType`/`PropertyValue`; angereicherte Zusatzfelder landen ohne Schemaänderung in Systemfeldern.
 - Schwerer: Werte ohne passende Definition sind möglich, wenn jemand an der Anwendung vorbei schreibt; sie werden beim Lesen ignoriert. Sortieren nach eigenen Feldern ist nicht vorgesehen.
 - Später prüfen: Pflichtfelder, Mehrfachauswahl, Zuordnung eigener Felder im CSV-Import, Bereichsfilter für Zahl und Datum.
+
+## Umsetzung (SOL-51 bis SOL-55, 2026-12-09)
+- **Migrationen:** `RenameExtraFieldsToCustomProperties` benennt nur die Spalte um. `AddPropertyDefinitions` legt die Tabelle an, sät die Systemfelder per `HasData` mit festen Ids (wie die Standard-Stages), definiert übrige Bestands-Keys per SQL als `Text` und erweitert Suche und Indizes. PostgreSQL 17 hat kein `uuidv7()`, die Ids dieser Definitionen entstehen deshalb per SQL-Ausdruck. Auf einer Kopie der Entwicklungsdatenbank entstanden nur die Systemfelder.
+- **jsonb-Abfragen** stellt `ICrmDbContext.RecordIdsWithCustomProperty` als zusammensetzbare `IQueryable<Guid>` bereit (Raw-SQL mit `?`, `@>` bzw. `lower(->>)`), nach dem Muster von `AuditedRecordIds`. Handler bleiben ohne SQL.
+- **Ein Normalisierungsweg:** `CustomPropertyRules.NormalizeAsync` prüft Werte gegen die Definitionen. Ihn nutzen `SetCustomProperties` (Detailansicht) und die sechs Create-/Update-Commands (optionales `CustomProperties`), sodass feste und eigene Felder in einer Transaktion und mit einem Audit-Eintrag gespeichert werden (REST-API).
+- **Systemfelder schreiben ohne Datenbankzugriff** über `SystemProperty` (`ICustomProperty`), weil Key und Typ feststehen; das umbenennbare Label lesen Anreicherung und Timeline aus der Tabelle.
+- **Werte ohne Definition** ignorieren Oberfläche, API und Listenfilter; die DSGVO-Auskunft (`formatVersion` 2) führt sie trotzdem auf, weil sie gespeicherte Daten sind.

@@ -2,10 +2,12 @@ using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http.Json;
 using Microsoft.Extensions.Options;
 using SoloCrm.Application.Abstractions;
+using SoloCrm.Application.Features.CustomProperties;
 using SoloCrm.Application.Features.Opportunities;
 using SoloCrm.Application.Features.Tags;
 using SoloCrm.Application.Features.Timeline;
 using SoloCrm.Domain.Common;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Domain.Opportunities;
 
 namespace SoloCrm.Web.Endpoints;
@@ -17,7 +19,7 @@ internal static class OpportunityEndpoints
     [
         "title", "stageId", "lostReason", "clientOrganizationId", "agencyOrganizationId", "primaryContactId", "pricingModel",
         "amount", "onSiteAmount", "currency", "startDate", "durationValue", "durationUnit", "utilization", "remotePercentage", "source",
-        "receivedOn",
+        "receivedOn", ApiCustomProperties.Field,
     ];
 
     public static void MapOpportunityEndpoints(this RouteGroupBuilder api)
@@ -55,13 +57,21 @@ internal static class OpportunityEndpoints
         Guid? stageId,
         int? page,
         int? pageSize,
+        string[]? customProperty,
         IQueryHandler<GetOpportunities.Query, GetOpportunities.Result> getOpportunities,
         IQueryHandler<GetTags.Query, GetTags.Result> getTags,
+        IQueryHandler<GetPropertyDefinitions.Query, GetPropertyDefinitions.Result> getDefinitions,
         CancellationToken cancellationToken)
     {
         if (ApiQuery.ValidatePaging(page, pageSize, out var pageIndex, out var size) is { } invalid)
         {
             return invalid;
+        }
+
+        var definitions = await ApiCustomProperties.DefinitionsAsync(getDefinitions, PropertyEntityType.Opportunity, cancellationToken);
+        if (ApiCustomProperties.ParseFilters(customProperty, definitions, out var filters) is { } invalidFilter)
+        {
+            return invalidFilter;
         }
 
         var (tagIds, matchesNothing) = await ApiQuery.ResolveTagsAsync(tag, getTags, cancellationToken);
@@ -71,13 +81,14 @@ internal static class OpportunityEndpoints
         }
 
         var result = await getOpportunities.Handle(
-            new GetOpportunities.Query(search, stageId, PageIndex: pageIndex, PageSize: size, TagIds: tagIds), cancellationToken);
+            new GetOpportunities.Query(search, stageId, PageIndex: pageIndex, PageSize: size, TagIds: tagIds, CustomPropertyFilters: filters), cancellationToken);
         return result.Match<IResult>(
             r => TypedResults.Ok(new PageResponse<OpportunityListItem>(
                 [.. r.Items.Select(o => new OpportunityListItem(
                     o.Id, o.Title, o.StageId, o.StageName, o.StageStatus, o.ClientOrganizationId, o.AgencyOrganizationId,
                     o.PrimaryContactId, o.Pricing?.Model, o.Pricing?.Amount, o.Pricing?.OnSiteAmount, o.Pricing?.Currency, o.Source, o.IsArchived,
-                    o.ReceivedOn, o.CreatedAt, TagResponse.From(o.Tags)))],
+                    o.ReceivedOn, o.CreatedAt, TagResponse.From(o.Tags),
+                    ApiCustomProperties.ToResponse(definitions, o.CustomProperties)))],
                 pageIndex + 1,
                 size,
                 r.TotalCount)),
@@ -88,16 +99,25 @@ internal static class OpportunityEndpoints
         Guid id,
         IQueryHandler<GetOpportunity.Query, GetOpportunity.Result> getOpportunity,
         IQueryHandler<GetRecordTags.Query, GetRecordTags.Result> getRecordTags,
+        IQueryHandler<GetCustomProperties.Query, GetCustomProperties.Result> getValues,
         CancellationToken cancellationToken) =>
-        LoadAsync(id, getOpportunity, getRecordTags, created: false, cancellationToken);
+        LoadAsync(id, getOpportunity, getRecordTags, getValues, created: false, cancellationToken);
 
     private static async Task<IResult> CreateAsync(
         CreateOpportunityRequest request,
         ICommandHandler<CreateOpportunity.Command, CreateOpportunity.Result> createOpportunity,
         IQueryHandler<GetOpportunity.Query, GetOpportunity.Result> getOpportunity,
         IQueryHandler<GetRecordTags.Query, GetRecordTags.Result> getRecordTags,
+        IQueryHandler<GetCustomProperties.Query, GetCustomProperties.Result> getValues,
         CancellationToken cancellationToken)
     {
+        var customErrors = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        var customProperties = ApiCustomProperties.Parse(request.CustomProperties, customErrors);
+        if (customErrors.Count > 0)
+        {
+            return ApiResults.ValidationProblem(customErrors);
+        }
+
         var result = await createOpportunity.Handle(
             new CreateOpportunity.Command(
                 request.Title,
@@ -115,11 +135,12 @@ internal static class OpportunityEndpoints
                 request.RemotePercentage,
                 request.Source,
                 request.ReceivedOn,
-                request.OnSiteAmount),
+                request.OnSiteAmount,
+                CustomProperties: customProperties),
             cancellationToken);
 
         return result.IsSuccess
-            ? await LoadAsync(result.Value.Id, getOpportunity, getRecordTags, created: true, cancellationToken)
+            ? await LoadAsync(result.Value.Id, getOpportunity, getRecordTags, getValues, created: true, cancellationToken)
             : ApiResults.Problem(result.Error);
     }
 
@@ -131,6 +152,7 @@ internal static class OpportunityEndpoints
         IQueryHandler<GetOpportunity.Query, GetOpportunity.Result> getOpportunity,
         ICommandHandler<UpdateOpportunity.Command, UpdateOpportunity.Result> updateOpportunity,
         IQueryHandler<GetRecordTags.Query, GetRecordTags.Result> getRecordTags,
+        IQueryHandler<GetCustomProperties.Query, GetCustomProperties.Result> getValues,
         CancellationToken cancellationToken)
     {
         var current = await getOpportunity.Handle(new GetOpportunity.Query(id), cancellationToken);
@@ -162,7 +184,11 @@ internal static class OpportunityEndpoints
             patch.Value("remotePercentage", o.RemotePercentage),
             patch.Value<LeadSource?>("source", o.Source),
             patch.Value<DateOnly?>("receivedOn", o.ReceivedOn),
-            patch.Value("onSiteAmount", amount is null ? null : o.Pricing?.OnSiteAmount));
+            patch.Value("onSiteAmount", amount is null ? null : o.Pricing?.OnSiteAmount))
+        {
+            CustomProperties = await ApiCustomProperties.PatchAsync(
+                body, patch, getValues, PropertyEntityType.Opportunity, id, cancellationToken),
+        };
         if (!patch.IsValid)
         {
             return patch.ValidationProblem();
@@ -176,7 +202,7 @@ internal static class OpportunityEndpoints
 
         var result = await updateOpportunity.Handle(command, cancellationToken);
         return result.IsSuccess
-            ? await LoadAsync(id, getOpportunity, getRecordTags, created: false, cancellationToken)
+            ? await LoadAsync(id, getOpportunity, getRecordTags, getValues, created: false, cancellationToken)
             : ApiResults.Problem(result.Error);
     }
 
@@ -184,6 +210,7 @@ internal static class OpportunityEndpoints
         Guid id,
         IQueryHandler<GetOpportunity.Query, GetOpportunity.Result> getOpportunity,
         IQueryHandler<GetRecordTags.Query, GetRecordTags.Result> getRecordTags,
+        IQueryHandler<GetCustomProperties.Query, GetCustomProperties.Result> getValues,
         bool created,
         CancellationToken cancellationToken)
     {
@@ -199,7 +226,8 @@ internal static class OpportunityEndpoints
             o.Id, o.Title, o.StageId, o.StageName, o.StageStatus, o.LostReason, o.ClosedAt, o.ClientOrganizationId,
             o.AgencyOrganizationId, o.PrimaryContactId, o.Pricing?.Model, o.Pricing?.Amount, o.Pricing?.OnSiteAmount, o.Pricing?.Currency, o.StartDate,
             o.Duration?.Value, o.Duration?.Unit, o.Utilization, o.RemotePercentage, o.Source, o.ReceivedOn, o.IsArchived, o.EstimatedValue,
-            o.MonthlyRecurringValue, tags.IsSuccess ? TagResponse.From(tags.Value.Items) : []);
+            o.MonthlyRecurringValue, tags.IsSuccess ? TagResponse.From(tags.Value.Items) : [],
+            ApiCustomProperties.ToResponse(await ApiCustomProperties.ValuesAsync(getValues, PropertyEntityType.Opportunity, id, cancellationToken)));
 
         return created ? TypedResults.Created($"{ApiEndpoints.BasePath}/opportunities/{id}", detail) : TypedResults.Ok(detail);
     }

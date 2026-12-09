@@ -39,7 +39,8 @@ public static class GetOpportunities
         bool IsArchived,
         DateOnly ReceivedOn,
         DateTimeOffset CreatedAt,
-        IReadOnlyList<TagRef> Tags);
+        IReadOnlyList<TagRef> Tags,
+        IReadOnlyDictionary<string, PropertyValue>? CustomProperties = null);
 
     public sealed record Result(IReadOnlyList<Item> Items, int TotalCount);
 
@@ -123,7 +124,8 @@ public static class GetOpportunities
                         .Where(t => t.OpportunityId == o.Id)
                         .OrderBy(t => t.Tag!.Name)
                         .Select(t => new TagRef(t.TagId, t.Tag!.Name, t.Tag.Color))
-                        .ToList()))
+                        .ToList(),
+                    o.CustomProperties))
                 .ToListAsync(cancellationToken);
 
             return new Result(items, totalCount);
