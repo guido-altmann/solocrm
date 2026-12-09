@@ -73,6 +73,19 @@ public sealed class SettingsPageTests : BunitContext
     }
 
     [Fact]
+    public void Render_MailNotice_RemovesItFromUrlButKeepsShowingIt()
+    {
+        var navigation = (BunitNavigationManager)Services.GetRequiredService<NavigationManager>();
+        navigation.NavigateTo($"settings/{SettingsPage.MailTab}?mail=failed");
+
+        var page = Render<SettingsPage>(p => p.Add(x => x.Tab, SettingsPage.MailTab));
+
+        navigation.History.First().Should().Match<NavigationHistory>(h =>
+            h.Uri.EndsWith($"/settings/{SettingsPage.MailTab}", StringComparison.Ordinal) && h.Options.ReplaceHistoryEntry);
+        page.FindComponent<Stub<MailSettingsSection>>().Instance.Parameters.Get(x => x.Notice).Should().Be("failed");
+    }
+
+    [Fact]
     public void Click_OtherTab_NavigatesToItsUrl()
     {
         var navigation = (BunitNavigationManager)Services.GetRequiredService<NavigationManager>();
@@ -81,6 +94,18 @@ public sealed class SettingsPageTests : BunitContext
         page.FindAll(".mud-tab").Single(t => t.TextContent.Contains("Schnittstellen", StringComparison.Ordinal)).Click();
 
         navigation.Uri.Should().EndWith("/settings/api");
+    }
+
+    [Fact]
+    public void Click_OtherTab_KeepsSectionsOfVisitedTab()
+    {
+        var page = Render<SettingsPage>();
+        var stages = page.FindComponent<Stub<StageSettingsSection>>().Instance;
+
+        page.FindAll(".mud-tab").Single(t => t.TextContent.Contains("Schnittstellen", StringComparison.Ordinal)).Click();
+
+        page.FindComponent<Stub<StageSettingsSection>>().Instance.Should().BeSameAs(stages);
+        page.FindComponents<Stub<ApiKeySettingsSection>>().Should().ContainSingle();
     }
 
     // MudTabs deactivates (index -1) when its panels are removed on leaving the page, e.g. via the passkey link.

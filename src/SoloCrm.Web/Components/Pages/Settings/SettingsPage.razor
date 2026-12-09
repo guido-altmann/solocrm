@@ -6,9 +6,10 @@
 
 <MudText Typo="Typo.h4" Class="mb-4">Einstellungen</MudText>
 
-@* Only the active panel is rendered, so a tab loads its sections when it is opened (SPEC 3.3 S6, SOL-48). *@
-<MudTabs ActivePanelIndex="_activeIndex" OnPreviewInteraction="SelectAsync" Elevation="0" ApplyEffectsToContainer="true"
-         TabPanelsClass="pt-4" data-testid="settings-tabs">
+@* A tab loads its sections when it is first opened and keeps them afterwards, so switching tabs loses no input,
+   import report or running import (SPEC 3.3 S6, SOL-48). *@
+<MudTabs ActivePanelIndex="_activeIndex" OnPreviewInteraction="SelectAsync" KeepPanelsAlive="true" LazyLoadPanels="true"
+         Elevation="0" ApplyEffectsToContainer="true" TabPanelsClass="pt-4" data-testid="settings-tabs">
     <MudTabPanel Text="Pipeline" Icon="@Icons.Material.Outlined.ViewKanban">
         <MudGrid Spacing="4">
             <MudItem xs="12" lg="6"><StageSettingsSection /></MudItem>
@@ -19,7 +20,7 @@
     </MudTabPanel>
     <MudTabPanel Text="Verbindungen" Icon="@Icons.Material.Outlined.Sync">
         <MudGrid Spacing="4">
-            <MudItem xs="12" lg="6"><MailSettingsSection Notice="@MailNotice" /></MudItem>
+            <MudItem xs="12" lg="6"><MailSettingsSection Notice="@_mailNotice" /></MudItem>
             <MudItem xs="12" lg="6"><NextcloudSettingsSection /></MudItem>
             <MudItem xs="12" lg="6"><CalendarFeedSettingsSection /></MudItem>
         </MudGrid>
@@ -57,9 +58,15 @@
     public string? MailNotice { get; set; }
 
     private int _activeIndex;
+    private string? _mailNotice;
 
     protected override void OnParametersSet()
     {
+        if (MailNotice is not null)
+        {
+            _mailNotice = MailNotice;
+        }
+
         var index = Tab is null ? 0 : IndexOf(Tab);
         if (index < 0)
         {
@@ -68,6 +75,15 @@
         }
 
         _activeIndex = index;
+    }
+
+    // Drops the sign-in outcome from the URL, so Back from another tab or a reload does not show it again.
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (MailNotice is not null)
+        {
+            Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("mail", (string?)null), replace: true);
+        }
     }
 
     // The URL is the single source of the active tab: Back and bookmarks land on the same tab.
