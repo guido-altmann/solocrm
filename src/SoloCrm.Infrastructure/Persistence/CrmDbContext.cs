@@ -7,6 +7,7 @@ using SoloCrm.Domain.CalendarFeeds;
 using SoloCrm.Domain.Auditing;
 using SoloCrm.Domain.Common;
 using SoloCrm.Domain.Contacts;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Domain.Enrichment;
 using SoloCrm.Domain.Mail;
 using SoloCrm.Domain.Nextcloud;
@@ -104,11 +105,11 @@ public class CrmDbContext(DbContextOptions options)
             entity.Property(nameof(Entity.Id)).ValueGeneratedNever();
             entity.Ignore(nameof(Entity.DomainEvents));
 
-            if (typeof(IHasExtraFields).IsAssignableFrom(clrType))
+            if (typeof(IHasCustomProperties).IsAssignableFrom(clrType))
             {
-                entity.Property<IReadOnlyDictionary<string, string>>(nameof(IHasExtraFields.ExtraFields))
+                entity.Property<IReadOnlyDictionary<string, PropertyValue>>(nameof(IHasCustomProperties.CustomProperties))
                     .HasColumnType(JsonColumn.ColumnType)
-                    .HasConversion(JsonColumn.DictionaryConverter, JsonColumn.DictionaryComparer)
+                    .HasConversion(JsonColumn.CustomPropertiesConverter, JsonColumn.CustomPropertiesComparer)
                     // Fills existing rows when the column is added; the entities always send a value.
                     .HasDefaultValueSql("'{}'::jsonb");
             }

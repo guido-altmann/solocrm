@@ -18,7 +18,7 @@ partial class CrmDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209083753_AddPricingOnSiteAmount";
+    public override string LastMigrationId => "20261209153516_RenameExtraFieldsToCustomProperties";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -545,16 +545,16 @@ partial class CrmDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created_at");
 
-                b.Property<string>("Email")
-                    .HasColumnType("citext")
-                    .HasColumnName("email");
-
-                b.Property<string>("ExtraFields")
+                b.Property<string>("CustomProperties")
                     .IsRequired()
                     .ValueGeneratedOnAdd()
                     .HasColumnType("jsonb")
-                    .HasColumnName("extra_fields")
+                    .HasColumnName("custom_properties")
                     .HasDefaultValueSql("'{}'::jsonb");
+
+                b.Property<string>("Email")
+                    .HasColumnType("citext")
+                    .HasColumnName("email");
 
                 b.Property<string>("FirstName")
                     .HasMaxLength(100)
@@ -1119,11 +1119,11 @@ partial class CrmDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created_at");
 
-                b.Property<string>("ExtraFields")
+                b.Property<string>("CustomProperties")
                     .IsRequired()
                     .ValueGeneratedOnAdd()
                     .HasColumnType("jsonb")
-                    .HasColumnName("extra_fields")
+                    .HasColumnName("custom_properties")
                     .HasDefaultValueSql("'{}'::jsonb");
 
                 b.Property<bool>("IsArchived")
@@ -1360,16 +1360,16 @@ partial class CrmDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created_at");
 
-                b.Property<string>("Email")
-                    .HasColumnType("citext")
-                    .HasColumnName("email");
-
-                b.Property<string>("ExtraFields")
+                b.Property<string>("CustomProperties")
                     .IsRequired()
                     .ValueGeneratedOnAdd()
                     .HasColumnType("jsonb")
-                    .HasColumnName("extra_fields")
+                    .HasColumnName("custom_properties")
                     .HasDefaultValueSql("'{}'::jsonb");
+
+                b.Property<string>("Email")
+                    .HasColumnType("citext")
+                    .HasColumnName("email");
 
                 b.Property<bool>("IsArchived")
                     .HasColumnType("boolean")

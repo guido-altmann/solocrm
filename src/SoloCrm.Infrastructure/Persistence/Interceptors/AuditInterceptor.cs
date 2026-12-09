@@ -1,10 +1,10 @@
 using System.Globalization;
-using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using SoloCrm.Domain.Auditing;
 using SoloCrm.Domain.Common;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Domain.Tags;
 
 namespace SoloCrm.Infrastructure.Persistence.Interceptors;
@@ -211,7 +211,7 @@ public sealed class AuditInterceptor(TimeProvider timeProvider) : SaveChangesInt
         }
     }
 
-    /// <summary>Defaults that carry no information on creation (e.g. <c>IsArchived = false</c>, no extra fields).</summary>
+    /// <summary>Defaults that carry no information on creation (e.g. <c>IsArchived = false</c>, no custom properties).</summary>
     private static bool IsDefaultNoise(string value) => value is "false" or "{}";
 
     private static string? Format(object? value) => value switch
@@ -223,8 +223,8 @@ public sealed class AuditInterceptor(TimeProvider timeProvider) : SaveChangesInt
         DateTimeOffset d => d.ToString("O", CultureInfo.InvariantCulture),
         DateOnly d => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         Enum e => e.ToString(),
-        IReadOnlyDictionary<string, string> dictionary =>
-            JsonSerializer.Serialize(new SortedDictionary<string, string>(dictionary.ToDictionary(), StringComparer.Ordinal)),
+        IReadOnlyDictionary<string, PropertyValue> customProperties => JsonColumn.WriteCustomProperties(
+            new SortedDictionary<string, PropertyValue>(customProperties.ToDictionary(), StringComparer.Ordinal)),
         IFormattable f => f.ToString(null, CultureInfo.InvariantCulture),
         _ => value.ToString(),
     };

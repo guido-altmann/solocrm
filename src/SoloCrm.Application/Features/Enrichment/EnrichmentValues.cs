@@ -47,9 +47,10 @@ public static class EnrichmentValues
             EnrichmentField.Phone => organization.Phone,
             EnrichmentField.Email => organization.Email,
             EnrichmentField.CompanyProfile => null,
-            _ => EnrichmentFieldKeys.ExtraFieldKey(field) is { } key && organization.ExtraFields.TryGetValue(key, out var value)
-                ? value
-                : null,
+            _ => EnrichmentFieldKeys.SystemProperty(field) is { } property
+                && organization.CustomProperties.TryGetValue(property.Key, out var value)
+                    ? value.ToInvariantString()
+                    : null,
         };
     }
 

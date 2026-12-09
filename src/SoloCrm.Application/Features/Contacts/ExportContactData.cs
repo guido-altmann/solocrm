@@ -148,7 +148,7 @@ public static class ExportContactData
                     c.IsArchived,
                     Address = new AddressExport(
                         c.Address.Street, c.Address.Street2, c.Address.PostalCode, c.Address.City, c.Address.Region, c.Address.CountryCode),
-                    c.ExtraFields,
+                    c.CustomProperties,
                     Organization = c.OrganizationId == null
                         ? null
                         : new OrganizationData(c.Organization!.Id, c.Organization.Name, c.Organization.Type),
@@ -210,7 +210,8 @@ public static class ExportContactData
                     contact.Source,
                     contact.IsArchived,
                     contact.Address,
-                    new SortedDictionary<string, string>(contact.ExtraFields.ToDictionary(), StringComparer.Ordinal),
+                    new SortedDictionary<string, string>(
+                        contact.CustomProperties.ToDictionary(p => p.Key, p => p.Value.ToInvariantString()), StringComparer.Ordinal),
                     contact.Organization,
                     tags,
                     contact.CreatedAt,

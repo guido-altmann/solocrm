@@ -1,5 +1,6 @@
 using SoloCrm.Domain.Common;
 using SoloCrm.Domain.Contacts;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Domain.Organizations;
 
 namespace SoloCrm.Domain.Opportunities;
@@ -7,7 +8,7 @@ namespace SoloCrm.Domain.Opportunities;
 /// <summary>
 /// A project request or offer that moves through the pipeline (SPEC 2.3).
 /// </summary>
-public sealed class Opportunity : ArchivableEntity, IAuditable, IHasExtraFields
+public sealed class Opportunity : ArchivableEntity, IAuditable, IHasCustomProperties
 {
     public const int TitleMaxLength = 200;
 
@@ -71,7 +72,15 @@ public sealed class Opportunity : ArchivableEntity, IAuditable, IHasExtraFields
     /// <summary>Set when moving to a won or lost stage; cleared when reopened.</summary>
     public DateTimeOffset? ClosedAt { get; private set; }
 
-    public IReadOnlyDictionary<string, string> ExtraFields { get; private set; } = new Dictionary<string, string>();
+    public IReadOnlyDictionary<string, PropertyValue> CustomProperties { get; private set; } = CustomPropertyValues.Empty;
+
+    /// <summary>
+    /// Sets or removes (<c>null</c> or blank) the value of a custom property (SPEC 2.7). A new dictionary is assigned,
+    /// so the change tracker sees the jsonb value as modified.
+    /// </summary>
+    /// <exception cref="ArgumentException">The property does not belong to an opportunity or the value does not fit it.</exception>
+    public void SetCustomProperty(ICustomProperty property, PropertyValue? value) =>
+        CustomProperties = CustomPropertyValues.With(CustomProperties, PropertyEntityType.Opportunity, property, value);
 
     /// <summary>Status of the current stage, derived from <see cref="ClosedAt"/> and <see cref="LostReason"/>.</summary>
     public StageStatus Status => ClosedAt is null

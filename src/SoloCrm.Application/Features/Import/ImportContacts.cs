@@ -5,6 +5,7 @@ using SoloCrm.Application.Features.Common;
 using SoloCrm.Application.Features.Contacts;
 using SoloCrm.Domain.Common;
 using SoloCrm.Domain.Contacts;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Domain.Organizations;
 using SoloCrm.Domain.Tags;
 
@@ -101,7 +102,7 @@ public static class ImportContacts
             var state = new ImportState { DbFactory = dbFactory };
 
             var contacts = await db.Contacts.AsNoTracking()
-                .Select(c => new { c.Id, c.Email, c.ExtraFields })
+                .Select(c => new { c.Id, c.Email, c.CustomProperties })
                 .ToListAsync(cancellationToken);
             foreach (var contact in contacts)
             {
@@ -110,7 +111,8 @@ public static class ImportContacts
                     state.Contacts.TryAdd(EmailKey(contact.Email), contact.Id);
                 }
 
-                if (contact.ExtraFields.TryGetValue(ImportMapping.HubSpotRecordIdKey, out var hubSpotId))
+                if (contact.CustomProperties.TryGetValue(SystemProperties.HubSpotRecordIdKey, out var hubSpotValue)
+                    && hubSpotValue.ToInvariantString() is var hubSpotId)
                 {
                     state.Contacts.TryAdd(HubSpotKey(hubSpotId), contact.Id);
                 }
@@ -120,12 +122,13 @@ public static class ImportContacts
             var organizations = await db.Organizations.AsNoTracking()
                 .OrderBy(o => o.IsArchived)
                 .ThenBy(o => o.CreatedAt)
-                .Select(o => new { o.Id, o.Name, o.ExtraFields })
+                .Select(o => new { o.Id, o.Name, o.CustomProperties })
                 .ToListAsync(cancellationToken);
             foreach (var organization in organizations)
             {
                 state.OrganizationsByName.TryAdd(organization.Name.Trim(), organization.Id);
-                if (organization.ExtraFields.TryGetValue(ImportMapping.HubSpotRecordIdKey, out var hubSpotId))
+                if (organization.CustomProperties.TryGetValue(SystemProperties.HubSpotRecordIdKey, out var hubSpotValue)
+                    && hubSpotValue.ToInvariantString() is var hubSpotId)
                 {
                     state.OrganizationsByHubSpotId.TryAdd(hubSpotId.Trim(), organization.Id);
                 }
@@ -161,6 +164,11 @@ public static class ImportContacts
             if (tagName is not null && tagName.Length > Tag.NameMaxLength)
             {
                 return new RowResult.Failed($"Der Tag darf höchstens {Tag.NameMaxLength} Zeichen lang sein.");
+            }
+
+            if (hubSpotId is not null && hubSpotId.Length > PropertyFormat.TextMaxLength)
+            {
+                return new RowResult.Failed($"Die HubSpot-ID darf höchstens {PropertyFormat.TextMaxLength} Zeichen lang sein.");
             }
 
             if (!ImportAddress.TryRead(mapping, row, out var address, out var addressError))
@@ -235,7 +243,7 @@ public static class ImportContacts
 
             if (hubSpotId is not null)
             {
-                contact.SetExtraField(ImportMapping.HubSpotRecordIdKey, hubSpotId);
+                contact.SetCustomProperty(SystemProperties.ContactHubSpotRecordId, PropertyValue.Of(hubSpotId));
             }
 
             if (tagName is not null)

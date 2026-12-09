@@ -6,6 +6,7 @@ using SoloCrm.Application.Features.Import;
 using SoloCrm.Application.Features.Organizations;
 using SoloCrm.Domain.Auditing;
 using SoloCrm.Domain.Common;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Domain.Organizations;
 
 namespace SoloCrm.IntegrationTests.Features.Import;
@@ -41,7 +42,7 @@ public sealed class OrganizationImportTests(PostgresFixture postgres) : HandlerT
         contoso.Type.Should().Be(OrganizationType.Client);
         contoso.Website.Should().Be("https://contoso.de", "the domain is the fallback for the website");
         contoso.Address.Should().Be(Address.Create("Hauptstr. 1", "3. OG", "10115", "Berlin", "Berlin", "DE"));
-        contoso.ExtraFields.Should().Equal(new Dictionary<string, string> { ["HubSpotRecordId"] = "9001" });
+        contoso.CustomProperties.Should().Equal(new Dictionary<string, PropertyValue> { ["HubSpotRecordId"] = PropertyValue.Of("9001") });
         organizations[1].Type.Should().Be(OrganizationType.Agency);
         organizations[1].Address.CountryCode.Should().Be("CH", "the country name is the fallback for the code");
         organizations[2].Type.Should().Be(OrganizationType.Other);

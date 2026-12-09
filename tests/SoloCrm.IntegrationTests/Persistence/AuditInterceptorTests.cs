@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
 using SoloCrm.Domain.Auditing;
+using SoloCrm.Domain.CustomProperties;
 
 namespace SoloCrm.IntegrationTests.Persistence;
 
@@ -48,7 +49,7 @@ public sealed class AuditInterceptorTests : IClassFixture<PostgresFixture>, IAsy
         {
             var loaded = await db.Probes.SingleAsync(p => p.Id == probe.Id, ct);
             loaded.Change("second", 1);
-            loaded.SetExtraField("industry", "IT");
+            loaded.SetCustomProperty("industry", PropertyValue.Of("IT"));
         }, ct);
 
         var entry = (await LoadEntriesAsync(ct)).Should().ContainSingle(e => e.Action == AuditAction.Updated).Subject;
@@ -56,7 +57,7 @@ public sealed class AuditInterceptorTests : IClassFixture<PostgresFixture>, IAsy
         entry.Changes.Should().BeEquivalentTo(
         [
             new AuditChange("Name", "first", "second"),
-            new AuditChange("ExtraFields", "{}", """{"industry":"IT"}"""),
+            new AuditChange("CustomProperties", "{}", """{"industry":"IT"}"""),
         ]);
     }
 
@@ -123,7 +124,7 @@ public sealed class AuditInterceptorTests : IClassFixture<PostgresFixture>, IAsy
                 new AuditChange("Name", "first", null),
                 new AuditChange("Size", "2", null),
                 new AuditChange("IsArchived", "false", null),
-                new AuditChange("ExtraFields", "{}", null),
+                new AuditChange("CustomProperties", "{}", null),
             ]);
     }
 

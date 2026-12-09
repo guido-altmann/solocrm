@@ -8,6 +8,7 @@ using SoloCrm.Application.Features.Tags;
 using SoloCrm.Application.Features.Timeline;
 using SoloCrm.Domain.Auditing;
 using SoloCrm.Domain.Common;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Domain.Organizations;
 using SoloCrm.Domain.Tags;
 
@@ -77,7 +78,7 @@ public sealed class ImportHandlerTests(PostgresFixture postgres) : HandlerTest(p
         lovelace.OrganizationId.Should().Be(existing.Value.Id);
         lovelace.Source.Should().Be(LeadSource.Referral);
         lovelace.LinkedInUrl.Should().Be("https://www.linkedin.com/in/ada");
-        lovelace.ExtraFields.Should().Equal(new Dictionary<string, string> { ["HubSpotRecordId"] = "101" });
+        lovelace.CustomProperties.Should().Equal(new Dictionary<string, PropertyValue> { ["HubSpotRecordId"] = PropertyValue.Of("101") });
         hopper.Email.Should().Be("grace@navy.test", "the work email is the fallback");
         hopper.Source.Should().Be(LeadSource.Website);
         hopper.Organization!.Website.Should().Be("https://navy.test");
