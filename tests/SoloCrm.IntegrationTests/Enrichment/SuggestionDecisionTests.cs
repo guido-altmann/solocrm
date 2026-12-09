@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SoloCrm.Application.Abstractions;
+using SoloCrm.Application.Features.CustomProperties;
 using SoloCrm.Application.Features.Enrichment;
 using SoloCrm.Application.Features.Timeline;
 using SoloCrm.Domain.Activities;
@@ -368,6 +369,20 @@ public sealed class SuggestionDecisionTests(PostgresFixture postgres) : HandlerT
         var suggestion = await AddSuggestionAsync(organization, EnrichmentField.Phone, "1", arrange: (_, s) => s.Supersede());
 
         (await RejectAsync(suggestion.Id)).Error.Code.Should().Be("Enrichment.SuggestionSuperseded");
+    }
+
+    [Fact]
+    public async Task GetSuggestions_RenamedSystemProperty_ShowsItsLabel()
+    {
+        var organization = await AddOrganizationAsync();
+        await AddSuggestionAsync(organization, EnrichmentField.LegalForm, "GmbH");
+        var legalForm = (await QueryAsync<GetPropertyDefinitions.Query, GetPropertyDefinitions.Result>(
+            new(PropertyEntityType.Organization))).Value.Items.Single(d => d.Key == "LegalForm");
+        await SendAsync<UpdatePropertyDefinition.Command, UpdatePropertyDefinition.Result>(new(legalForm.Id, "Gesellschaftsform"));
+
+        var result = await QueryAsync<GetEnrichmentSuggestions.Query, GetEnrichmentSuggestions.Result>(new(organization.Id));
+
+        result.Value.Suggestions.Single().Label.Should().Be("Gesellschaftsform");
     }
 
     [Fact]

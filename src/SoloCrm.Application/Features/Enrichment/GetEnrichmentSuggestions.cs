@@ -75,13 +75,14 @@ public static class GetEnrichmentSuggestions
                 .ThenBy(s => s.Id)
                 .ToListAsync(cancellationToken);
 
+            var labels = await EnrichmentValues.LabelsAsync(db, cancellationToken);
             var items = open.Select(s =>
             {
                 var live = EnrichmentValues.LiveValue(organization, s.Field);
                 return new SuggestionItem(
                     s.Id,
                     s.Field,
-                    EnrichmentValues.Label(s.Field),
+                    labels[s.Field],
                     EnrichmentValues.Display(s.Field, s.ProposedValue),
                     live is null ? null : EnrichmentValues.Display(s.Field, live),
                     s.SourceUrls,

@@ -52,17 +52,19 @@ Der Knopf „Anreichern“ an einer Organisation sendet **nur Firmenname und Dom
 2. Der Browser lädt `kontakt-<name>-<datum>.json` herunter. Alternativ per API: `GET /api/v1/contacts/{id}/export` (z. B. aus n8n).
 3. Datei prüfen und der betroffenen Person auf sicherem Weg übermitteln.
 
-Inhalt (Format `formatVersion: 1`, camelCase, Zeitstempel in UTC als ISO 8601 mit `Z`, Datumswerte als `JJJJ-MM-TT`, Aufzählungen als Namen):
+Inhalt (Format `formatVersion: 2`, camelCase, Zeitstempel in UTC als ISO 8601 mit `Z`, Datumswerte als `JJJJ-MM-TT`, Aufzählungen als Namen):
 
 | Abschnitt | Inhalt |
 |---|---|
 | `formatVersion`, `exportedAt` | Formatversion und Zeitpunkt des Exports |
-| `contact` | Stammdaten inkl. Anschrift, Quelle, Zusatzfelder, Organisation (Id, Name, Typ), Tags, `createdAt`/`updatedAt` |
+| `contact` | Stammdaten inkl. Anschrift, Quelle, eigene Felder (`customProperties`: Key, Bezeichnung und Wert je ausgefülltem Feld in der Reihenfolge der Definitionen, Werte ohne Definition dahinter mit dem Key als Bezeichnung), Organisation (Id, Name, Typ), Tags, `createdAt`/`updatedAt` |
 | `activities` | alle Activities mit direktem Bezug zum Kontakt (Typ, Herkunft `origin`, bei importierten E-Mails Richtung `direction`, Zeitpunkt, Betreff, Text, verknüpfte Organisation/Anfrage) |
 | `tasks` | alle Aufgaben mit direktem Bezug (Titel, Fälligkeit, erledigt am) |
 | `opportunities` | Anfragen mit dem Kontakt als Ansprechpartner: Titel, Phase, Status, Rolle (`primaryContact`) |
 | `enrichments` | Herkunft angereicherter Daten der Organisation des Kontakts (Art. 14): nur angenommene Vorschläge mit Feld, Wert, Quell-URLs, Konfidenz, Anbieter, Anfragezeitpunkt und Annahmezeitpunkt; leer ohne Organisation |
 | `auditEntries` | Änderungsprotokoll des Kontakts sowie seiner Activities und Tasks, auch bereits gelöschter |
+
+`formatVersion` 2 (SOL-11) ersetzt das frühere Objekt `extraFields` durch die Liste `customProperties`; sonst ist das Format unverändert.
 
 Activities einer Anfrage ohne direkten Bezug zum Kontakt gehören nicht dazu (`docs/iterations/06-dsgvo-und-politur.md`, Entscheidung 1; die folgenden Entscheidungen beziehen sich auf dieselbe Datei).
 

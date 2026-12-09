@@ -1,4 +1,7 @@
+using Microsoft.EntityFrameworkCore;
+using SoloCrm.Application.Abstractions;
 using SoloCrm.Domain.Common;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Domain.Enrichment;
 using SoloCrm.Domain.Organizations;
 
@@ -21,6 +24,30 @@ public static class EnrichmentValues
         EnrichmentField.Name => "Name",
         _ => field.ToString(),
     };
+
+    /// <summary>
+    /// The labels of all fields; the imprint details carry the label of their system custom property, which the user
+    /// may have renamed (SPEC 2.7). Falls back to <see cref="Label(EnrichmentField)"/>.
+    /// </summary>
+    public static async Task<IReadOnlyDictionary<EnrichmentField, string>> LabelsAsync(ICrmDbContext db, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        var keys = Enum.GetValues<EnrichmentField>()
+            .Select(EnrichmentFieldKeys.SystemProperty)
+            .OfType<SystemProperty>()
+            .Select(p => p.Key)
+            .ToList();
+        var labels = await db.PropertyDefinitions
+            .AsNoTracking()
+            .Where(d => d.EntityType == PropertyEntityType.Organization && d.IsSystem && keys.Contains(d.Key))
+            .ToDictionaryAsync(d => d.Key, d => d.Label, StringComparer.Ordinal, cancellationToken);
+
+        return Enum.GetValues<EnrichmentField>().ToDictionary(
+            field => field,
+            field => EnrichmentFieldKeys.SystemProperty(field) is { } property && labels.TryGetValue(property.Key, out var label)
+                ? label
+                : Label(field));
+    }
 
     /// <summary>
     /// The value as one readable line: the address JSON as „Straße, PLZ Ort, Land“, everything else unchanged.

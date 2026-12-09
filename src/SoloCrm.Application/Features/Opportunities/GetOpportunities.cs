@@ -1,9 +1,11 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using SoloCrm.Application.Abstractions;
+using SoloCrm.Application.Features.CustomProperties;
 using SoloCrm.Application.Features.Search;
 using SoloCrm.Application.Features.Tags;
 using SoloCrm.Domain.Common;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Domain.Opportunities;
 
 namespace SoloCrm.Application.Features.Opportunities;
@@ -20,7 +22,8 @@ public static class GetOpportunities
         bool IncludeArchived = false,
         int PageIndex = 0,
         int PageSize = Paging.DefaultPageSize,
-        IReadOnlyCollection<Guid>? TagIds = null) : IPagedQuery;
+        IReadOnlyCollection<Guid>? TagIds = null,
+        IReadOnlyCollection<CustomPropertyFilter>? CustomPropertyFilters = null) : IPagedQuery;
 
     public sealed record Item(
         Guid Id,
@@ -76,6 +79,16 @@ public static class GetOpportunities
             {
                 opportunities = opportunities.Where(o => db.OpportunityTags.Any(t => t.OpportunityId == o.Id && tagIds.Contains(t.TagId)));
             }
+
+            // Custom property filters are AND-combined (SPEC 2.7).
+            var filtered = await CustomPropertyFilters.ApplyAsync(
+                db, opportunities, PropertyEntityType.Opportunity, query.CustomPropertyFilters, cancellationToken);
+            if (filtered.IsFailure)
+            {
+                return filtered.Error;
+            }
+
+            opportunities = filtered.Value;
 
             var term = SearchTerm.Parse(query.Search);
             if (term is not null)

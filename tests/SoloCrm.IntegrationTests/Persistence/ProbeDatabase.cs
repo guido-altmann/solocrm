@@ -65,6 +65,9 @@ public sealed class Probe : ArchivableEntity, IAuditable, IHasCustomProperties
     public void SetCustomProperty(string key, PropertyValue value) =>
         CustomProperties = new Dictionary<string, PropertyValue>(CustomProperties) { [key] = value };
 
+    public void SetCustomProperty(ICustomProperty property, PropertyValue? value) =>
+        throw new NotSupportedException("Probes have no property definitions; use the key overload.");
+
     public void Raise(IDomainEvent domainEvent) => AddDomainEvent(domainEvent);
 }
 

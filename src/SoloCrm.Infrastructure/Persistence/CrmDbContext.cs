@@ -80,6 +80,9 @@ public class CrmDbContext(DbContextOptions options)
     public IQueryable<Guid> AuditedRecordIds(string entityType, string foreignKey, Guid principalId) =>
         AuditHistory.LinkedRecordIds(this, entityType, foreignKey, principalId);
 
+    public IQueryable<Guid> RecordIdsWithCustomProperty(PropertyEntityType entityType, CustomPropertyCondition condition) =>
+        CustomPropertyQueries.RecordIds(this, entityType, condition);
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);

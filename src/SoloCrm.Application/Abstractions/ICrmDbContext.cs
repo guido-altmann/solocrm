@@ -80,6 +80,12 @@ public interface ICrmDbContext : IAsyncDisposable, IDisposable
     /// </summary>
     IQueryable<Guid> AuditedRecordIds(string entityType, string foreignKey, Guid principalId);
 
+    /// <summary>
+    /// Ids of the records of <paramref name="entityType"/> (archived included) whose custom properties meet
+    /// <paramref name="condition"/> (SPEC 2.7); composable into further queries, e.g. <c>ids.Contains(c.Id)</c>.
+    /// </summary>
+    IQueryable<Guid> RecordIdsWithCustomProperty(PropertyEntityType entityType, CustomPropertyCondition condition);
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
 
