@@ -41,6 +41,8 @@ public class CrmDbContext(DbContextOptions options)
 
     public DbSet<Tag> Tags => Set<Tag>();
 
+    public DbSet<PropertyDefinition> PropertyDefinitions => Set<PropertyDefinition>();
+
     public DbSet<ContactTag> ContactTags => Set<ContactTag>();
 
     public DbSet<OrganizationTag> OrganizationTags => Set<OrganizationTag>();
@@ -112,6 +114,8 @@ public class CrmDbContext(DbContextOptions options)
                     .HasConversion(JsonColumn.CustomPropertiesConverter, JsonColumn.CustomPropertiesComparer)
                     // Fills existing rows when the column is added; the entities always send a value.
                     .HasDefaultValueSql("'{}'::jsonb");
+                // List filters by key existence (?) and containment (@>), SPEC 2.7; jsonb_path_ops cannot do ?.
+                entity.HasIndex(nameof(IHasCustomProperties.CustomProperties)).HasMethod("gin");
             }
         }
     }

@@ -299,7 +299,7 @@ Kontakte, Organisationen und Anfragen haben neben den festen Feldern **eigene Fe
 | `VatId` | USt-IdNr. | `Text` | Organization | Anreicherung |
 | `HubSpotRecordId` | HubSpot-ID | `Text` | Contact, Organization | CSV-Import (Wiedererkennung) |
 
-**Migration der `ExtraFields`:** Die Spalte `extra_fields` wird in `custom_properties` umbenannt; die Systemfelder werden angelegt. Für jeden weiteren Key, der in Bestandsdaten vorkommt, entsteht eine `Text`-Definition mit dem Key als Label. Alle Bestandswerte sind Strings und bleiben unverändert gültig (Werte über 500 Zeichen in `Text`-Feldern bleiben stehen, bis sie bearbeitet werden).
+**Migration der `ExtraFields`:** Die Spalte `extra_fields` wird in `custom_properties` umbenannt; die Systemfelder werden angelegt. Für jeden weiteren Key, der in Bestandsdaten vorkommt, entsteht eine `Text`-Definition mit dem Key als Label, einsortiert nach den Systemfeldern. Keys, die nicht dem Key-Muster entsprechen oder sich nur in Groß-/Kleinschreibung von einem anderen Key oder Label unterscheiden, bekommen keine Definition; ihre Werte bleiben gespeichert, werden aber ignoriert. Alle Bestandswerte sind Strings und bleiben unverändert gültig (Werte über 500 Zeichen in `Text`-Feldern bleiben stehen, bis sie bearbeitet werden).
 
 **Pflege und Anzeige:** In der Detailansicht (S5) stehen alle Definitionen des Typs in ihrer Reihenfolge im Abschnitt „Weitere Felder“ unter den festen Stammdaten, inline editierbar wie diese; leere Felder sind sichtbar. In den Anlege-Dialogen gibt es keine eigenen Felder. Werte ohne Definition (nur bei Schreibzugriffen an der Anwendung vorbei möglich) werden ignoriert.
 

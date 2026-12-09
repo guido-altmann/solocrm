@@ -4,6 +4,7 @@ using SoloCrm.Domain.ApiKeys;
 using SoloCrm.Domain.CalendarFeeds;
 using SoloCrm.Domain.Auditing;
 using SoloCrm.Domain.Contacts;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Domain.Enrichment;
 using SoloCrm.Domain.Mail;
 using SoloCrm.Domain.Nextcloud;
@@ -36,6 +37,9 @@ public interface ICrmDbContext : IAsyncDisposable, IDisposable
     DbSet<TaskItem> Tasks { get; }
 
     DbSet<Tag> Tags { get; }
+
+    /// <summary>Definitions of the custom properties (SPEC 2.7).</summary>
+    DbSet<PropertyDefinition> PropertyDefinitions { get; }
 
     DbSet<ContactTag> ContactTags { get; }
 

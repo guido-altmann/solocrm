@@ -87,4 +87,61 @@ public sealed class CustomPropertiesColumnTests : IClassFixture<PostgresFixture>
         var entry = await verify.AuditEntries.SingleAsync(e => e.EntityId == probe.Id && e.Action == AuditAction.Updated, ct);
         entry.Changes.Should().Equal(new AuditChange("CustomProperties", """{"z":"last"}""", """{"a":1.25,"z":"last"}"""));
     }
+
+    [Fact]
+    public async Task SaveChanges_SelectDefinition_RoundTripsOptionsAndAudits()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var definition = PropertyDefinition.Create(
+            PropertyEntityType.Organization, "kundenstatus", "Kundenstatus", PropertyType.Select, ["Aktiv", "Ruhend"], 10);
+        await using (var db = _database.CreateContext())
+        {
+            db.PropertyDefinitions.Add(definition);
+            await db.SaveChangesAsync(ct);
+        }
+
+        await using var verify = _database.CreateContext();
+        var loaded = await verify.PropertyDefinitions.SingleAsync(d => d.Id == definition.Id, ct);
+        loaded.Options.Should().Equal("Aktiv", "Ruhend");
+        loaded.Format.Should().Be(definition.Format);
+        (await verify.AuditEntries.AnyAsync(e => e.EntityId == definition.Id && e.Action == AuditAction.Created, ct))
+            .Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task SaveChanges_LabelOfSystemPropertyForOtherEntityType_IsAllowed()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = _database.CreateContext();
+        db.PropertyDefinitions.Add(
+            PropertyDefinition.Create(PropertyEntityType.Contact, "rechtsform", "rechtsform", PropertyType.Text, null, 10));
+
+        var act = () => db.SaveChangesAsync(ct);
+
+        await act.Should().NotThrowAsync();
+    }
+
+    [Fact]
+    public async Task SaveChanges_LabelTakenRegardlessOfCase_Throws()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = _database.CreateContext();
+        db.PropertyDefinitions.Add(
+            PropertyDefinition.Create(PropertyEntityType.Organization, "rechtsform2", "RECHTSFORM", PropertyType.Text, null, 10));
+
+        var act = () => db.SaveChangesAsync(ct);
+
+        await act.Should().ThrowAsync<DbUpdateException>();
+    }
+
+    [Fact]
+    public async Task EnsureCreated_SystemProperties_AreSeeded()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        await using var db = _database.CreateContext();
+
+        var keys = await db.PropertyDefinitions.Where(d => d.IsSystem).Select(d => d.Key).ToListAsync(ct);
+
+        keys.Should().BeEquivalentTo(SystemProperties.All.Select(p => p.Key));
+    }
 }
