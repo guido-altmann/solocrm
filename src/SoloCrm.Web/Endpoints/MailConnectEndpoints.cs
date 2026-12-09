@@ -4,6 +4,7 @@ using System.Text;
 using Microsoft.AspNetCore.DataProtection;
 using SoloCrm.Application.Abstractions;
 using SoloCrm.Application.Features.Mail;
+using SoloCrm.Web.Components.Pages.Settings;
 
 namespace SoloCrm.Web.Endpoints;
 
@@ -139,7 +140,7 @@ public static partial class MailConnectEndpoints
         IsEssential = true,
     };
 
-    private static string SettingsUrl(string outcome) => $"/settings?mail={outcome}";
+    private static string SettingsUrl(string outcome) => $"/settings/{SettingsPage.MailTab}?mail={outcome}";
 
     private static string RandomToken() => Base64Url(RandomNumberGenerator.GetBytes(32));
 

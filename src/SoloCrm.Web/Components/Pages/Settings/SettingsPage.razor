@@ -1,245 +1,117 @@
 @page "/settings"
-@using SoloCrm.Application.Abstractions
-@using SoloCrm.Application.Features.Stages
-@using SoloCrm.Domain.Opportunities
-@inject IQueryHandler<GetStages.Query, GetStages.Result> GetStagesHandler
-@inject ICommandHandler<CreateStage.Command, CreateStage.Result> CreateStageHandler
-@inject ICommandHandler<RenameStage.Command, RenameStage.Result> RenameStageHandler
-@inject ICommandHandler<ReorderStages.Command, ReorderStages.Result> ReorderStagesHandler
-@inject ICommandHandler<DeleteStage.Command, DeleteStage.Result> DeleteStageHandler
-@inject IDialogService DialogService
-@inject ISnackbar Snackbar
+@page "/settings/{Tab}"
+@inject NavigationManager Navigation
 
 <PageTitle>Einstellungen · SoloCRM</PageTitle>
 
 <MudText Typo="Typo.h4" Class="mb-4">Einstellungen</MudText>
 
-<MudPaper Outlined="true" Class="pa-4" Style="max-width: 800px;">
-    <MudText Typo="Typo.h6">Phasen</MudText>
-    <MudText Typo="Typo.body2" Class="mb-3 mud-text-secondary">
-        Reihenfolge und Namen der Pipeline. Es bleibt immer mindestens je eine offene, eine gewonnene und eine verlorene Phase.
-    </MudText>
-
-    @if (_stages is null)
-    {
-        <MudProgressLinear Indeterminate="true" />
-    }
-    else
-    {
-        <MudStack Spacing="1">
-            @for (var i = 0; i < _stages.Count; i++)
-            {
-                var index = i;
-                var stage = _stages[i];
-                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="stage-row">
-                    <MudIconButton Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small" aria-label="Nach oben"
-                                   Disabled="@(index == 0 || _busy)" OnClick="() => MoveAsync(index, -1)" />
-                    <MudIconButton Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Small" aria-label="Nach unten"
-                                   Disabled="@(index == _stages.Count - 1 || _busy)" OnClick="() => MoveAsync(index, 1)" />
-                    <MudTextField T="string" Value="@_names[stage.Id]" ValueChanged="@(v => _names[stage.Id] = v)" Immediate="true"
-                                  Margin="Margin.Dense" MaxLength="@Stage.NameMaxLength" Class="flex-grow-1 mt-0"
-                                  aria-label="Name der Phase"
-                                  OnBlur="() => RenameAsync(stage)" OnKeyUp="@(e => e.Key == "Enter" ? RenameAsync(stage) : Task.CompletedTask)" />
-                    <MudChip T="string" Size="Size.Small" Color="@StatusColor(stage.Status)" Variant="Variant.Outlined">
-                        @Labels.For(stage.Status)
-                    </MudChip>
-                    <MudText Typo="Typo.caption" Style="min-width: 80px;" Class="mud-text-secondary">
-                        @(stage.OpportunityCount == 1 ? "1 Anfrage" : $"{stage.OpportunityCount} Anfragen")
-                    </MudText>
-                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" aria-label="Löschen" Disabled="_busy"
-                                   OnClick="() => DeleteAsync(stage)" />
-                </MudStack>
-            }
-        </MudStack>
-
-        <form @onsubmit="CreateAsync">
-            <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2" Class="mt-4">
-                <MudTextField @bind-Value="_newName" Label="Neue Phase" Margin="Margin.Dense" MaxLength="@Stage.NameMaxLength"
-                              Immediate="true" Class="flex-grow-1" Error="@(_newNameError is not null)" ErrorText="@_newNameError" />
-                <MudSelect T="StageStatus" @bind-Value="_newStatus" Label="Status" Margin="Margin.Dense" Style="max-width: 160px;">
-                    @foreach (var status in Enum.GetValues<StageStatus>())
-                    {
-                        <MudSelectItem T="StageStatus" Value="status">@Labels.For(status)</MudSelectItem>
-                    }
-                </MudSelect>
-                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary"
-                           StartIcon="@Icons.Material.Filled.Add" Disabled="_busy">
-                    Hinzufügen
-                </MudButton>
-            </MudStack>
-        </form>
-    }
-</MudPaper>
-
-<div class="mt-4">
-    <TagSettingsSection />
-</div>
-
-<div class="mt-4">
-    <PricingSettingsSection />
-</div>
-
-<div class="mt-4">
-    <TodaySettingsSection />
-</div>
-
-<div class="mt-4">
-    <ImportSettingsSection />
-</div>
-
-<div class="mt-4">
-    <ApiKeySettingsSection />
-</div>
-
-<div class="mt-4">
-    <CalendarFeedSettingsSection />
-</div>
-
-<div class="mt-4">
-    <WebhookSettingsSection />
-</div>
-
-<div class="mt-4">
-    <MailSettingsSection Notice="@MailNotice" />
-</div>
-
-<div class="mt-4">
-    <NextcloudSettingsSection />
-</div>
-
-<div class="mt-4">
-    <AccountSettingsSection />
-</div>
+@* A tab loads its sections when it is first opened and keeps them afterwards, so switching tabs loses no input,
+   import report or running import (SPEC 3.3 S6, SOL-48). *@
+<MudTabs ActivePanelIndex="_activeIndex" OnPreviewInteraction="SelectAsync" KeepPanelsAlive="true" LazyLoadPanels="true"
+         Elevation="0" ApplyEffectsToContainer="true" TabPanelsClass="pt-4" data-testid="settings-tabs">
+    <MudTabPanel Text="Pipeline" Icon="@Icons.Material.Outlined.ViewKanban">
+        <MudGrid Spacing="4">
+            <MudItem xs="12" lg="6"><StageSettingsSection /></MudItem>
+            <MudItem xs="12" lg="6"><TagSettingsSection /></MudItem>
+            <MudItem xs="12" lg="6"><PricingSettingsSection /></MudItem>
+            <MudItem xs="12" lg="6"><TodaySettingsSection /></MudItem>
+        </MudGrid>
+    </MudTabPanel>
+    <MudTabPanel Text="Verbindungen" Icon="@Icons.Material.Outlined.Sync">
+        <MudGrid Spacing="4">
+            <MudItem xs="12" lg="6"><MailSettingsSection Notice="@_mailNotice" /></MudItem>
+            <MudItem xs="12" lg="6"><NextcloudSettingsSection /></MudItem>
+            <MudItem xs="12" lg="6"><CalendarFeedSettingsSection /></MudItem>
+        </MudGrid>
+    </MudTabPanel>
+    <MudTabPanel Text="Schnittstellen" Icon="@Icons.Material.Outlined.Api">
+        <MudGrid Spacing="4">
+            <MudItem xs="12"><ApiKeySettingsSection /></MudItem>
+            <MudItem xs="12"><WebhookSettingsSection /></MudItem>
+        </MudGrid>
+    </MudTabPanel>
+    <MudTabPanel Text="Daten" Icon="@Icons.Material.Outlined.UploadFile">
+        <MudGrid Spacing="4">
+            <MudItem xs="12"><ImportSettingsSection /></MudItem>
+        </MudGrid>
+    </MudTabPanel>
+    <MudTabPanel Text="Konto" Icon="@Icons.Material.Outlined.AccountCircle">
+        <MudGrid Spacing="4">
+            <MudItem xs="12" lg="6"><AccountSettingsSection /></MudItem>
+        </MudGrid>
+    </MudTabPanel>
+</MudTabs>
 
 @code {
+    /// <summary>URL segment of each tab, in the order of the panels; <c>/settings</c> opens the first one.</summary>
+    public static readonly IReadOnlyList<string> Tabs = ["pipeline", "integrations", "api", "data", "account"];
+
+    /// <summary>Tab with the email section, the target of the Microsoft sign-in.</summary>
+    public const string MailTab = "integrations";
+
+    [Parameter]
+    public string? Tab { get; set; }
+
     /// <summary>Outcome of the Microsoft sign-in, set by <c>/mail/callback</c>.</summary>
     [SupplyParameterFromQuery(Name = "mail")]
     public string? MailNotice { get; set; }
 
-    private List<GetStages.Item>? _stages;
-    private readonly Dictionary<Guid, string?> _names = [];
-    private string? _newName;
-    private StageStatus _newStatus = StageStatus.Open;
-    private string? _newNameError;
-    private bool _busy;
+    private int _activeIndex;
+    private string? _mailNotice;
 
-    protected override Task OnInitializedAsync() => LoadAsync();
-
-    private async Task LoadAsync()
+    protected override void OnParametersSet()
     {
-        var result = await GetStagesHandler.Handle(new GetStages.Query(), CancellationToken.None);
-        if (result.IsFailure)
+        if (MailNotice is not null)
         {
-            Snackbar.Add(result.Error.Message, Severity.Error);
+            _mailNotice = MailNotice;
+        }
+
+        var index = Tab is null ? 0 : IndexOf(Tab);
+        if (index < 0)
+        {
+            Navigation.NotFound();
             return;
         }
 
-        _stages = result.Value.Items.ToList();
-        _names.Clear();
-        foreach (var stage in _stages)
+        _activeIndex = index;
+    }
+
+    // Drops the sign-in outcome from the URL, so Back from another tab or a reload does not show it again.
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (MailNotice is not null)
         {
-            _names[stage.Id] = stage.Name;
+            Navigation.NavigateTo(Navigation.GetUriWithQueryParameter("mail", (string?)null), replace: true);
         }
     }
 
-    private async Task MoveAsync(int index, int offset)
+    // The URL is the single source of the active tab: Back and bookmarks land on the same tab.
+    // Only a user's activation counts: ActivePanelIndexChanged also fires while the panels are removed on leaving
+    // the page, down to -1.
+    private Task SelectAsync(TabInteractionEventArgs args)
     {
-        var ids = _stages!.Select(s => s.Id).ToList();
-        (ids[index], ids[index + offset]) = (ids[index + offset], ids[index]);
-        await RunAsync(() => ReorderStagesHandler.Handle(new ReorderStages.Command(ids), CancellationToken.None), null);
-    }
-
-    private async Task RenameAsync(GetStages.Item stage)
-    {
-        var name = _names[stage.Id];
-        if (name?.Trim() == stage.Name)
+        if (args.InteractionType != TabInteractionType.Activate || args.PanelIndex == _activeIndex
+            || args.PanelIndex < 0 || args.PanelIndex >= Tabs.Count)
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        await RunAsync(() => RenameStageHandler.Handle(new RenameStage.Command(stage.Id, name), CancellationToken.None), "Phase umbenannt.");
+        _activeIndex = args.PanelIndex;
+        Navigation.NavigateTo($"settings/{Tabs[args.PanelIndex]}");
+        return Task.CompletedTask;
     }
 
-    private async Task CreateAsync()
+    private static int IndexOf(string tab)
     {
-        _newNameError = null;
-        var result = await CreateStageHandler.Handle(new CreateStage.Command(_newName, _newStatus), CancellationToken.None);
-        if (result.IsFailure)
+        for (var i = 0; i < Tabs.Count; i++)
         {
-            _newNameError = result.Error is ValidationError validation
-                ? string.Join(" ", validation.Errors.Values.SelectMany(m => m))
-                : result.Error.Message;
-            return;
-        }
-
-        _newName = null;
-        Snackbar.Add("Phase hinzugefügt.", Severity.Success);
-        await LoadAsync();
-    }
-
-    private async Task DeleteAsync(GetStages.Item stage)
-    {
-        Guid? targetId = null;
-        if (stage.OpportunityCount > 0)
-        {
-            var targets = _stages!.Where(s => s.Status == stage.Status && s.Id != stage.Id).Select(s => (s.Id, s.Name)).ToList();
-            var parameters = new DialogParameters<DeleteStageDialog>
+            if (string.Equals(Tabs[i], tab, StringComparison.OrdinalIgnoreCase))
             {
-                { d => d.StageName, stage.Name },
-                { d => d.OpportunityCount, stage.OpportunityCount },
-                { d => d.Targets, targets },
-            };
-            var dialog = await DialogService.ShowAsync<DeleteStageDialog>("Phase löschen", parameters, DialogDefaults.ExtraSmall);
-            if (await dialog.Result is not { Canceled: false, Data: Guid target })
-            {
-                return;
-            }
-
-            targetId = target;
-        }
-        else
-        {
-            var confirmed = await DialogService.ShowMessageBoxAsync(
-                "Phase löschen", $"Die Phase „{stage.Name}“ wirklich löschen?", yesText: "Löschen", cancelText: "Abbrechen",
-                options: DialogDefaults.ExtraSmall);
-            if (confirmed != true)
-            {
-                return;
+                return i;
             }
         }
 
-        await RunAsync(() => DeleteStageHandler.Handle(new DeleteStage.Command(stage.Id, targetId), CancellationToken.None), "Phase gelöscht.");
+        return -1;
     }
-
-    private async Task RunAsync<T>(Func<Task<Result<T>>> action, string? successMessage)
-    {
-        _busy = true;
-        try
-        {
-            var result = await action();
-            if (result.IsFailure)
-            {
-                Snackbar.Add(result.Error is ValidationError validation
-                    ? string.Join(" ", validation.Errors.Values.SelectMany(m => m))
-                    : result.Error.Message, Severity.Error);
-            }
-            else if (successMessage is not null)
-            {
-                Snackbar.Add(successMessage, Severity.Success);
-            }
-
-            await LoadAsync();
-        }
-        finally
-        {
-            _busy = false;
-        }
-    }
-
-    private static Color StatusColor(StageStatus status) => status switch
-    {
-        StageStatus.Won => Color.Success,
-        StageStatus.Lost => Color.Error,
-        _ => Color.Default,
-    };
 }
