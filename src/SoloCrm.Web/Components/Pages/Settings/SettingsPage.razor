@@ -7,7 +7,7 @@
 <MudText Typo="Typo.h4" Class="mb-4">Einstellungen</MudText>
 
 @* Only the active panel is rendered, so a tab loads its sections when it is opened (SPEC 3.3 S6, SOL-48). *@
-<MudTabs ActivePanelIndex="_activeIndex" ActivePanelIndexChanged="SelectAsync" Elevation="0" ApplyEffectsToContainer="true"
+<MudTabs ActivePanelIndex="_activeIndex" OnPreviewInteraction="SelectAsync" Elevation="0" ApplyEffectsToContainer="true"
          TabPanelsClass="pt-4" data-testid="settings-tabs">
     <MudTabPanel Text="Pipeline" Icon="@Icons.Material.Outlined.ViewKanban">
         <MudGrid Spacing="4">
@@ -71,10 +71,18 @@
     }
 
     // The URL is the single source of the active tab: Back and bookmarks land on the same tab.
-    private Task SelectAsync(int index)
+    // Only a user's activation counts: ActivePanelIndexChanged also fires while the panels are removed on leaving
+    // the page, down to -1.
+    private Task SelectAsync(TabInteractionEventArgs args)
     {
-        _activeIndex = index;
-        Navigation.NavigateTo($"settings/{Tabs[index]}");
+        if (args.InteractionType != TabInteractionType.Activate || args.PanelIndex == _activeIndex
+            || args.PanelIndex < 0 || args.PanelIndex >= Tabs.Count)
+        {
+            return Task.CompletedTask;
+        }
+
+        _activeIndex = args.PanelIndex;
+        Navigation.NavigateTo($"settings/{Tabs[args.PanelIndex]}");
         return Task.CompletedTask;
     }
 

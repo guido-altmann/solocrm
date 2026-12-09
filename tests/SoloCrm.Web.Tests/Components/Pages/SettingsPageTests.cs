@@ -83,6 +83,32 @@ public sealed class SettingsPageTests : BunitContext
         navigation.Uri.Should().EndWith("/settings/api");
     }
 
+    // MudTabs deactivates (index -1) when its panels are removed on leaving the page, e.g. via the passkey link.
+    [Theory]
+    [InlineData("pipeline")]
+    [InlineData("account")]
+    public async Task DeactivatePanels_LeavingThePage_DoesNotNavigate(string tab)
+    {
+        var navigation = (BunitNavigationManager)Services.GetRequiredService<NavigationManager>();
+        var page = Render<SettingsPage>(p => p.Add(x => x.Tab, tab));
+        var tabs = page.FindComponent<MudTabs>().Instance;
+
+        await page.InvokeAsync(() => tabs.ActivatePanelAsync(null));
+
+        navigation.History.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Click_ActiveTab_DoesNotNavigate()
+    {
+        var navigation = (BunitNavigationManager)Services.GetRequiredService<NavigationManager>();
+        var page = Render<SettingsPage>(p => p.Add(x => x.Tab, "account"));
+
+        page.Find(".mud-tab-active").Click();
+
+        navigation.History.Should().BeEmpty();
+    }
+
     [Fact]
     public void Render_UnknownTab_ReportsNotFound()
     {
