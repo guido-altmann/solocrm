@@ -66,7 +66,7 @@ public sealed class MailConnectEndpointTests(PostgresFixture postgres) : IClassF
 
         var response = await client.GetAsync("/mail/connect", Ct);
 
-        response.Headers.Location!.OriginalString.Should().Be("/settings?mail=notconfigured");
+        response.Headers.Location!.OriginalString.Should().Be("/settings/integrations?mail=notconfigured");
     }
 
     [Fact]
@@ -77,7 +77,7 @@ public sealed class MailConnectEndpointTests(PostgresFixture postgres) : IClassF
 
         var response = await client.GetAsync($"/mail/callback?code=code-1&state={Uri.EscapeDataString(_connector.State!)}", Ct);
 
-        response.Headers.Location!.OriginalString.Should().Be("/settings?mail=connected");
+        response.Headers.Location!.OriginalString.Should().Be("/settings/integrations?mail=connected");
         _connector.Connected.Should().ContainSingle().Which.Code.Should().Be("code-1");
         var (_, verifier, redirectUri) = _connector.Connected.Single();
         redirectUri.Should().Be("http://localhost/mail/callback");
@@ -93,7 +93,7 @@ public sealed class MailConnectEndpointTests(PostgresFixture postgres) : IClassF
 
         var response = await client.GetAsync("/mail/callback?code=code-1&state=forged", Ct);
 
-        response.Headers.Location!.OriginalString.Should().Be("/settings?mail=failed");
+        response.Headers.Location!.OriginalString.Should().Be("/settings/integrations?mail=failed");
         _connector.Connected.Should().BeEmpty();
     }
 
@@ -104,7 +104,7 @@ public sealed class MailConnectEndpointTests(PostgresFixture postgres) : IClassF
 
         var response = await client.GetAsync("/mail/callback?code=code-1&state=anything", Ct);
 
-        response.Headers.Location!.OriginalString.Should().Be("/settings?mail=expired");
+        response.Headers.Location!.OriginalString.Should().Be("/settings/integrations?mail=expired");
         _connector.Connected.Should().BeEmpty();
     }
 
@@ -116,7 +116,7 @@ public sealed class MailConnectEndpointTests(PostgresFixture postgres) : IClassF
 
         var response = await client.GetAsync($"/mail/callback?error=access_denied&state={Uri.EscapeDataString(_connector.State!)}", Ct);
 
-        response.Headers.Location!.OriginalString.Should().Be("/settings?mail=denied");
+        response.Headers.Location!.OriginalString.Should().Be("/settings/integrations?mail=denied");
         _connector.Connected.Should().BeEmpty();
     }
 
@@ -129,7 +129,7 @@ public sealed class MailConnectEndpointTests(PostgresFixture postgres) : IClassF
 
         var response = await client.GetAsync($"/mail/callback?code=bad&state={Uri.EscapeDataString(_connector.State!)}", Ct);
 
-        response.Headers.Location!.OriginalString.Should().Be("/settings?mail=failed");
+        response.Headers.Location!.OriginalString.Should().Be("/settings/integrations?mail=failed");
     }
 
     [Fact]
@@ -142,7 +142,7 @@ public sealed class MailConnectEndpointTests(PostgresFixture postgres) : IClassF
 
         var second = await client.GetAsync(url, Ct);
 
-        second.Headers.Location!.OriginalString.Should().Be("/settings?mail=expired");
+        second.Headers.Location!.OriginalString.Should().Be("/settings/integrations?mail=expired");
         _connector.Connected.Should().HaveCount(1);
     }
 
@@ -151,7 +151,7 @@ public sealed class MailConnectEndpointTests(PostgresFixture postgres) : IClassF
     {
         using var client = await SignedInClientAsync();
 
-        var response = await client.GetAsync("/settings?mail=connected", Ct);
+        var response = await client.GetAsync("/settings/integrations?mail=connected", Ct);
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         (await response.Content.ReadAsStringAsync(Ct)).Should().Contain("data-section=\"mail\"");
