@@ -1,7 +1,7 @@
 # SoloCRM – Spezifikation
 
 > **Arbeitstitel:** SoloCRM (frei umbenennbar; Namespace-Präfix `SoloCrm`)
-> **Status:** v1.26 · **Stand:** 2026-12-08 · **Owner:** Guido Altmann
+> **Status:** v1.29 · **Stand:** 2026-12-09 · **Owner:** Guido Altmann
 
 Dieses Dokument ist die fachliche und technische Referenz für die Entwicklung. Architekturentscheidungen stehen ausführlich in `docs/adr/`, Arbeitsanweisungen für Claude Code in `/CLAUDE.md`, die abgeschlossenen MVP-Iterationen in `docs/iterations/`; der Backlog nach dem MVP liegt im Jira-Projekt `SOL` (siehe Kap. 8).
 
@@ -70,7 +70,7 @@ erDiagram
 | `Id` | `Guid` | UUIDv7 (`Guid.CreateVersion7()`), zeitlich sortierbar |
 | `CreatedAt`, `UpdatedAt` | `DateTimeOffset` | UTC, gesetzt durch EF-Interceptor |
 | `IsArchived` | `bool` | Weiches Ausblenden (kein Löschen); nur bei Contact, Organization, Opportunity |
-| `ExtraFields` | `jsonb` | Optionale Zusatzfelder (Key/Value); Vorstufe späterer Custom Properties |
+| `CustomProperties` | `jsonb` | Eigene Felder (Key → typisierter Wert) nach den `PropertyDefinition`s des Entitätstyps; nur bei Contact, Organization, Opportunity (2.7, SOL-11; bis dahin `ExtraFields`) |
 
 **Löschen:** Archivieren ist der Normalfall. Hartes Löschen gibt es nur explizit, z. B. bei einem DSGVO-Löschwunsch (siehe US-20).
 
@@ -232,6 +232,7 @@ n:m-Beziehungen zu Contact, Organization und Opportunity über drei typisierte J
 | **CalendarFeed** | Geheimes Token des abonnierbaren ICS-Feeds der Tasks (SOL-6); höchstens ein Eintrag, Neuerzeugen ersetzt ihn | TokenHash (SHA-256, eindeutig), LastUsedAt? (höchstens minütlich aktualisiert) |
 | **NextcloudConnection** | Die verbundene Nextcloud (ADR-014), höchstens ein Eintrag | ServerUrl, UserName, ProtectedAppPassword (per Data Protection verschlüsselt), AddressBookHref?, TaskListHref?, TaskSyncToken? (RFC 6578, Fortsetzungspunkt der Eingangsphase), ConnectedAt, LastSyncedAt?, LastError?, IsCredentialRejected (nach `401` pausiert, bis neue Zugangsdaten gespeichert werden) |
 | **NextcloudSyncItem** | Zuordnung eines Datensatzes zu seiner Kopie in Nextcloud (ADR-014); **ohne** FK, damit die Zeile ein hartes Löschen überdauert, bis die Kopie entfernt ist | EntityType (`Contact`/`Task`), EntityId (eindeutig je Typ), Href, ETag?, ContentHash (SHA-256 der zuletzt gesendeten Payload) |
+| **PropertyDefinition** | Definition eines eigenen Feldes (2.7, SOL-11, ADR-018) | EntityType (`Contact`/`Organization`/`Opportunity`), Key (unveränderlich, eindeutig je Typ), Label (eindeutig je Typ, case-insensitive), Type (unveränderlich), Options (`text[]`, nur bei `Select`), SortOrder, IsSystem |
 | **ApiKey** | Zugriff auf die REST-API | Name, Prefix (8 zufällige Zeichen, Key-Format `scrm_<prefix>_<64 hex>`), KeyHash (SHA-256), CreatedAt, LastUsedAt? (höchstens minütlich aktualisiert), RevokedAt? |
 
 ### 2.5 Timeline-Regeln
@@ -267,6 +268,49 @@ Aus der Anreicherung übernommene Felder (ADR-016, SOL-45) erscheinen in der Tim
 
 Events werden in der Entität gesammelt (`AddDomainEvent`) und **innerhalb derselben Transaktion** in die Outbox geschrieben (ADR-006, ADR-010).
 
+### 2.7 Eigene Felder (Custom Properties, SOL-11, ADR-018)
+Kontakte, Organisationen und Anfragen haben neben den festen Feldern **eigene Felder**, die ich in den Einstellungen je Entitätstyp definiere. Die Definition steht in `PropertyDefinition` (2.4), die Werte stehen als JSON-Objekt in der Spalte `custom_properties` des Datensatzes (Key → Wert). Leere Werte werden nicht gespeichert.
+
+**Typen**
+| Typ | UI | Wert in jsonb | Regeln |
+|---|---|---|---|
+| `Text` | einzeiliges Feld | String | höchstens 500 Zeichen, getrimmt |
+| `LongText` | mehrzeiliges Feld | String | höchstens 10.000 Zeichen, getrimmt, ohne Markdown |
+| `Number` | Zahlenfeld | Zahl | Dezimalzahl, höchstens 4 Nachkommastellen, Betrag < 10^12 |
+| `Date` | Datumsauswahl | String `YYYY-MM-DD` | Datum ohne Uhrzeit |
+| `Boolean` | Checkbox | `true` | nicht angehakt = Key fehlt |
+| `Select` | Auswahlliste | String | genau eine der Optionen (Groß-/Kleinschreibung egal, gespeichert in der Schreibweise der Option) |
+| `Url` | Feld mit Link | String | absolute `http`/`https`-URL, höchstens 500 Zeichen |
+
+**Definitionen**
+- **Label** 1–100 Zeichen, eindeutig je Entitätstyp (case-insensitive). **Key** wird beim Anlegen aus dem Label abgeleitet (ASCII, camelCase, Umlaute transkribiert: „Branche“ → `branche`, „Größe (MA)“ → `groesseMa`; belegt → `…2`) und ist danach unveränderlich; Muster `^[a-zA-Z][a-zA-Z0-9]{0,49}$`. Der Key ist die Adresse in der REST-API und wird in den Einstellungen angezeigt.
+- **Typ** ist nach dem Anlegen unveränderlich (stattdessen neues Feld anlegen).
+- **Optionen** (`Select`): 1–50, je 1–100 Zeichen, eindeutig (case-insensitive). Eine umbenannte Option schreibt die Werte der Datensätze um; eine Option, die noch verwendet wird, lässt sich nicht entfernen (Meldung mit Anzahl).
+- **Reihenfolge** frei wählbar, gilt für Detailansicht, API-Ausgabe und Auskunft. Höchstens 50 Definitionen je Entitätstyp.
+- **Löschen** entfernt das Feld und seine Werte aus allen Datensätzen (auch archivierten); der Dialog nennt die Anzahl betroffener Datensätze. Die Werte werden über die Entitäten entfernt, also mit Audit-Eintrag je Datensatz.
+- **Systemfelder** (`IsSystem`) werden per Migration angelegt, weil Code sie beschreibt. Label und Reihenfolge sind änderbar, Löschen nicht; Werte sind wie bei jedem Feld bearbeitbar.
+
+| Key | Label | Typ | Entität | Geschrieben von |
+|---|---|---|---|---|
+| `LegalForm` | Rechtsform | `Text` | Organization | Anreicherung (9.3) |
+| `RegisterCourt` | Registergericht | `Text` | Organization | Anreicherung |
+| `RegisterNumber` | Registernummer | `Text` | Organization | Anreicherung |
+| `ManagingDirectors` | Geschäftsführung | `LongText` | Organization | Anreicherung |
+| `VatId` | USt-IdNr. | `Text` | Organization | Anreicherung |
+| `HubSpotRecordId` | HubSpot-ID | `Text` | Contact, Organization | CSV-Import (Wiedererkennung) |
+
+**Migration der `ExtraFields`:** Die Spalte `extra_fields` wird in `custom_properties` umbenannt; die Systemfelder werden angelegt. Für jeden weiteren Key, der in Bestandsdaten vorkommt, entsteht eine `Text`-Definition mit dem Key als Label. Alle Bestandswerte sind Strings und bleiben unverändert gültig (Werte über 500 Zeichen in `Text`-Feldern bleiben stehen, bis sie bearbeitet werden).
+
+**Pflege und Anzeige:** In der Detailansicht (S5) stehen alle Definitionen des Typs in ihrer Reihenfolge im Abschnitt „Weitere Felder“ unter den festen Stammdaten, inline editierbar wie diese; leere Felder sind sichtbar. In den Anlege-Dialogen gibt es keine eigenen Felder. Werte ohne Definition (nur bei Schreibzugriffen an der Anwendung vorbei möglich) werden ignoriert.
+
+**Audit und Timeline:** Änderungen erscheinen im Audit-Log als Diff der Spalte `CustomProperties` (alter und neuer JSON-Wert); in der Timeline erscheinen sie nicht (2.5).
+
+**Suche:** String- und Zahlwerte gehen mit Gewicht C in `search_vector` ein (`jsonb_to_tsvector`, 7.4), d. h. Palette, Listen und API-Suche finden z. B. eine USt-IdNr. oder eine Branche.
+
+**Listenfilter** (S3, S4, Anfragenliste): Filter „Feld“ mit einer Definition und einer Bedingung: bei `Select` eine Option, bei `Boolean` „ja“/„nein“, bei allen Typen „ausgefüllt“/„leer“. Mehrere Feld-Filter sind UND-verknüpft.
+
+**REST-API** siehe 5, **DSGVO-Auskunft** siehe US-19: Abschnitt `customProperties` mit Key, Label und Wert je ausgefülltem Feld (ersetzt `extraFields`).
+
 ---
 
 ## 3. UI & UX
@@ -297,10 +341,10 @@ Außer `Ctrl/Cmd + K` wirken die Kürzel nur außerhalb von Eingabefeldern und D
 |---|---|---|---|
 | S1 | **Heute** | `/` | Überfällige Tasks (rot), heute fällige Tasks, „eingeschlafene“ Anfragen (offen, nicht archiviert, seit mindestens N Kalendertagen keine direkte Activity bzw. ohne Activity seit dem Eingangsdatum `ReceivedOn`, Default 7), zuletzt bearbeitet (max. 10, ohne Archivierte); eingeklappt: Tasks ohne Termin. „Heute“ und alle Tagesgrenzen gelten in der konfigurierten Zeitzone (`App__TimeZone`, Default `Europe/Berlin`) |
 | S2 | **Pipeline** | `/pipeline` | Kanban je offener Stage; Karten mit Titel, Endkunde/Vermittler, Preis im Modellformat (z. B. „95 €/h“, „2.500 €/Monat“), Tags, Tage seit letzter Activity (Definition wie S1); Klick öffnet die Detailansicht; Drag & Drop; je Spalte Summe `EstimatedValue` und – falls Retainer enthalten – Summe MRR; Won/Lost als Drop-Zonen |
-| S3 | **Kontakte** | `/contacts` | Tabelle mit Suche (dieselbe tippfehlertolerante Suche wie die Command Palette), Filter (Organisation, Tags ODER-verknüpft, Quelle), Sortierung, Paging (serverseitig) |
+| S3 | **Kontakte** | `/contacts` | Tabelle mit Suche (dieselbe tippfehlertolerante Suche wie die Command Palette), Filter (Organisation, Tags ODER-verknüpft, Quelle, eigene Felder nach 2.7), Sortierung, Paging (serverseitig) |
 | S4 | **Organisationen** | `/organizations` | analog S3, Filter nach Typ |
-| S5 | **Detailansicht** | `/contacts/{id}`, `/organizations/{id}`, `/opportunities/{id}` | Links Stammdaten (inline editierbar ab It. 4; ersetzt dort den Bearbeiten-Dialog; bei Anfragen Preis und Laufzeit als Gruppe mit Live-Wert, Wechsel auf „Verloren“ fragt den Absagegrund ab; Archivieren im Kopf; bei Kontakten im Menü ⋮ „Daten exportieren (DSGVO)“ und „Endgültig löschen (DSGVO)“, getrennt vom Archivieren), Tags als Chip-Eingabe, verknüpfte Objekte, offene Tasks, bei Organisationen die Karte „Anreicherung“ (9.3); rechts die Karte „Zusammenfassung“ (3.5) und darunter die Timeline mit Eingabe; `N` fokussiert die Eingabe |
-| S6 | **Einstellungen** | `/settings`, `/settings/{tab}` | In Tabs gegliedert (SOL-48); der aktive Tab steht im Pfad (`/settings` öffnet den ersten, ein unbekannter Tab liefert „Seite nicht gefunden“), ein Tab wird beim ersten Öffnen geladen und bleibt danach erhalten (Eingaben und ein laufender Import gehen beim Wechsel nicht verloren). Der Hinweis zur Microsoft-Anmeldung (`?mail=…`) wird nach dem Anzeigen aus der URL entfernt. Ab Breakpoint `lg` stehen die Karten in zwei Spalten, lange Karten über die volle Breite. **Pipeline** (`pipeline`): Stages (Reihenfolge, Name), Tags, Preis-Defaults (Modell, Währung, Stunden/Tag, Retainer-Bewertungszeitraum), Heute (Schwellwert „eingeschlafen“). **Verbindungen** (`integrations`): E-Mail (Microsoft-365-Postfach verbinden und trennen, Status und „Jetzt abgleichen“; bei abgelaufener Anmeldung Hinweis „pausiert“ und „Neu verbinden“; die Anmeldung kehrt nach `/settings/integrations?mail=…` zurück, ADR-013), Nextcloud (Server-Adresse, Benutzername und App-Passwort; Status mit Anzahl der Kontakte im Adressbuch und der Aufgaben in der Liste, „Jetzt abgleichen“, „Zugangsdaten ändern“, „Verbindung trennen“ mit Hinweis, dass die Sammlungen in Nextcloud bleiben, ADR-014), Kalender-Feed (ICS-Abo der Tasks, SOL-6). **Schnittstellen** (`api`): API-Keys, Webhooks. **Daten** (`data`): Import. **Konto** (`account`): Links zu Passwort, 2FA und Passkeys unter `/Account/Manage`, statisch gerendert |
+| S5 | **Detailansicht** | `/contacts/{id}`, `/organizations/{id}`, `/opportunities/{id}` | Links Stammdaten mit dem Abschnitt „Weitere Felder“ (eigene Felder, 2.7) (inline editierbar ab It. 4; ersetzt dort den Bearbeiten-Dialog; bei Anfragen Preis und Laufzeit als Gruppe mit Live-Wert, Wechsel auf „Verloren“ fragt den Absagegrund ab; Archivieren im Kopf; bei Kontakten im Menü ⋮ „Daten exportieren (DSGVO)“ und „Endgültig löschen (DSGVO)“, getrennt vom Archivieren), Tags als Chip-Eingabe, verknüpfte Objekte, offene Tasks, bei Organisationen die Karte „Anreicherung“ (9.3); rechts die Karte „Zusammenfassung“ (3.5) und darunter die Timeline mit Eingabe; `N` fokussiert die Eingabe |
+| S6 | **Einstellungen** | `/settings`, `/settings/{tab}` | In Tabs gegliedert (SOL-48); der aktive Tab steht im Pfad (`/settings` öffnet den ersten, ein unbekannter Tab liefert „Seite nicht gefunden“), ein Tab wird beim ersten Öffnen geladen und bleibt danach erhalten (Eingaben und ein laufender Import gehen beim Wechsel nicht verloren). Der Hinweis zur Microsoft-Anmeldung (`?mail=…`) wird nach dem Anzeigen aus der URL entfernt. Ab Breakpoint `lg` stehen die Karten in zwei Spalten, lange Karten über die volle Breite. **Pipeline** (`pipeline`): Stages (Reihenfolge, Name), Tags, Preis-Defaults (Modell, Währung, Stunden/Tag, Retainer-Bewertungszeitraum), Heute (Schwellwert „eingeschlafen“). **Verbindungen** (`integrations`): E-Mail (Microsoft-365-Postfach verbinden und trennen, Status und „Jetzt abgleichen“; bei abgelaufener Anmeldung Hinweis „pausiert“ und „Neu verbinden“; die Anmeldung kehrt nach `/settings/integrations?mail=…` zurück, ADR-013), Nextcloud (Server-Adresse, Benutzername und App-Passwort; Status mit Anzahl der Kontakte im Adressbuch und der Aufgaben in der Liste, „Jetzt abgleichen“, „Zugangsdaten ändern“, „Verbindung trennen“ mit Hinweis, dass die Sammlungen in Nextcloud bleiben, ADR-014), Kalender-Feed (ICS-Abo der Tasks, SOL-6). **Schnittstellen** (`api`): API-Keys, Webhooks. **Daten** (`data`): Import. **Felder** (`fields`): eigene Felder je Entitätstyp (Karten Kontakte, Organisationen, Anfragen) mit Label, Key, Typ, Optionen, Reihenfolge, Anlegen, Bearbeiten und Löschen (2.7). **Konto** (`account`): Links zu Passwort, 2FA und Passkeys unter `/Account/Manage`, statisch gerendert |
 | S7 | **Kennzahlen** | `/dashboard` | Dashboard (SOL-10) mit vier Kennzahlen; Zeitraum wählbar (letzte 3, 6 oder 12 Monate, gesamt; Default 12 Monate, gerechnet ab heute in `App__TimeZone`). **Win-Rate** = gewonnen / (gewonnen + verloren) der im Zeitraum abgeschlossenen Anfragen (nach `ClosedAt`); Absagen mit `LostReason = DeclinedByMe` zählen nicht als verloren und werden separat genannt. **Ø Stundensatz** der im Zeitraum eingegangenen Anfragen (nach `ReceivedOn`) mit Stunden- oder Tagessatz, Tagessatz ÷ `HoursPerDay` = €/h, bei Vor-Ort-Satz der Mischsatz (SOL-17); zwei Werte: gewonnene Anfragen und alle Anfragen. **Pipeline-Wert** = Summe `EstimatedValue` der offenen Anfragen (heute, unabhängig vom Zeitraum), mit Anzahl offener Anfragen und davon ohne Wert. **MRR** = Summe der Monatsbeträge gewonnener Retainer, die heute laufen: ab `StartDate` (ohne: ab dem Tag des Gewinns) für `Duration` in Monaten (Tage/Wochen wie bei `EstimatedValue` auf Monate aufgerundet), ohne `Duration` unbefristet. Darunter ein Balkendiagramm **verlorene Anfragen nach Absagegrund** (im Zeitraum nach `ClosedAt` verloren, inklusive „Von mir abgelehnt“, ohne Grund als „Ohne Angabe“; absteigend nach Anzahl, je Balken Anzahl und Anteil). Archivierte Anfragen zählen nirgends; Beträge werden je Währung ausgewiesen, nicht umgerechnet; Durchschnitte kaufmännisch auf Cent gerundet |
 
 ### 3.4 Layout
@@ -415,7 +459,7 @@ Format: **US-xx** · Story · Akzeptanzkriterien (AK) · Iteration
 ### Datenschutz & Konto
 **US-19 · DSGVO-Auskunft** · It. 6
 - AK1: Export eines Kontakts inklusive aller Activities, Tasks und AuditEntries als JSON.
-- Umsetzung: Download in der Detailansicht (`kontakt-<name>-<datum>.json`, ohne Zwischenspeicherung auf dem Server) und `GET /api/v1/contacts/{id}/export`; Format `formatVersion: 1` mit Stammdaten, Activities und Tasks mit direktem Bezug, Anfragen mit dem Kontakt als Ansprechpartner (Titel, Phase, Rolle) und AuditEntries des Kontakts sowie seiner (auch gelöschten) Activities und Tasks. Zusätzlich `enrichments` (SOL-5): die angenommenen Anreicherungsvorschläge der Organisation des Kontakts mit Feld, Wert, Quell-URLs, Konfidenz, Anbieter, Anfragezeitpunkt und Annahmezeitpunkt als Herkunftsnachweis nach Art. 14 DSGVO (9.4); offene, verworfene und überholte Vorschläge sind nicht dabei, weil sie nie übernommen wurden. Der Abschnitt ist eine additive Erweiterung, `formatVersion` bleibt 1. Archivierte Kontakte sind exportierbar. Ablauf und Format: `docs/datenschutz.md`.
+- Umsetzung: Download in der Detailansicht (`kontakt-<name>-<datum>.json`, ohne Zwischenspeicherung auf dem Server) und `GET /api/v1/contacts/{id}/export`; Format `formatVersion: 1` mit Stammdaten, Activities und Tasks mit direktem Bezug, Anfragen mit dem Kontakt als Ansprechpartner (Titel, Phase, Rolle) und AuditEntries des Kontakts sowie seiner (auch gelöschten) Activities und Tasks. Zusätzlich `enrichments` (SOL-5): die angenommenen Anreicherungsvorschläge der Organisation des Kontakts mit Feld, Wert, Quell-URLs, Konfidenz, Anbieter, Anfragezeitpunkt und Annahmezeitpunkt als Herkunftsnachweis nach Art. 14 DSGVO (9.4); offene, verworfene und überholte Vorschläge sind nicht dabei, weil sie nie übernommen wurden. Der Abschnitt ist eine additive Erweiterung, `formatVersion` bleibt 1. Mit SOL-11 ersetzt `customProperties` (Liste aus Key, Label und Wert je ausgefülltem eigenen Feld, in der Reihenfolge der Definitionen) das bisherige Objekt `extraFields`; da das ein Feld umbenennt, steigt `formatVersion` auf 2. Archivierte Kontakte sind exportierbar. Ablauf und Format: `docs/datenschutz.md`.
 
 **US-20 · DSGVO-Löschung** · It. 6
 - AK1: Hartes Löschen des Kontakts inklusive Activities und Tasks mit direktem Bezug (nach Bestätigungsdialog).
@@ -445,6 +489,9 @@ Basis: `/api/v1` · Auth: `X-Api-Key` · Format: JSON (camelCase, Enums als Name
 | POST | `/activities` | Activity erfassen (`type` Default `Note`, mindestens ein Bezug) |
 | GET/POST/PATCH | `/tasks` (`GET`/`PATCH` mit `/{id}`) | Tasks; `PATCH` mit `completed: true/false` erledigt bzw. öffnet wieder |
 | GET | `/stages` | Stages lesen |
+| GET | `/property-definitions?entityType=` | Definitionen der eigenen Felder lesen (2.7); Pflege nur in der Oberfläche |
+
+**Eigene Felder (2.7):** Kontakte, Organisationen und Anfragen tragen `customProperties` als Objekt Key → Wert (String, Zahl, `true`, Datum als `YYYY-MM-DD`; leere Felder fehlen), in Liste und Detail. `POST` nimmt das Objekt an, `PATCH` mit Merge-Patch je Key (`null` leert, `false` bei `Boolean` ebenso). Unbekannte Keys und unpassende Werte sind `400` mit `errors` unter `customProperties.<key>`. Listen filtern mit `customProperty=<key>:<wert>` (Gleichheit, bei `Text`/`LongText`/`Url` case-insensitive; mehrfach angebbar, UND-verknüpft) und `customProperty=<key>:*` (ausgefüllt).
 
 **Anschrift:** Kontakte und Organisationen tragen die Adresse als flache Felder `street`, `street2`, `postalCode`, `city`, `region`, `countryCode` (ISO 3166-1 Alpha-2); im `PATCH` gilt Merge-Patch je Feld.
 
@@ -576,8 +623,8 @@ public static class CreateContact
 | Audit | `AuditInterceptor` liest den ChangeTracker vor dem Speichern und schreibt `AuditEntry` (Feld-Diffs) in derselben Transaktion; das Löschen einer `IErasable`-Entität (Contact) schreibt `Deleted` ohne Feldwerte und anonymisiert die Historie des Kontakts und seiner kaskadierend gelöschten Activities/Tasks (ADR-006) |
 | Domain Events → Outbox | `OutboxInterceptor` sammelt Events aus Entitäten und serialisiert sie als `OutboxMessage` in derselben Transaktion |
 | Outbox-Verarbeitung | `BackgroundService` mit `PeriodicTimer` (alle 10 s, `Outbox__PollingInterval`); Blöcke per `FOR UPDATE SKIP LOCKED` mit Lease (5 min) beansprucht, keine offene Transaktion während HTTP; Versand an alle aktiven Subscriptions mit passendem Event, die bei Auftreten schon existierten; Wiederholung nur an fehlgeschlagene Ziele, Backoff 1 min/5 min/30 min/2 h/12 h, max. 6 Versuche; verarbeitete Nachrichten und Versandprotokoll 30 Tage aufbewahrt (ADR-008, ADR-010) |
-| Suche | generierte `tsvector`-Spalte (Konfiguration `simple`, Shadow Property) + GIN-Index; zusätzlich `pg_trgm` GIN-Index auf Namen/Titel; Treffer bei Präfix-Volltext **oder** Wortähnlichkeit ≥ 0,6 (`<%`); Ranking = Wortähnlichkeit + `ts_rank`; Command Palette, Listen und Autocompletes nutzen dieselbe Suche ab 2 Zeichen (Palette) bzw. 1 Zeichen (Listen); Details siehe ADR-007 |
-| JSONB | `ExtraFields` als `Dictionary<string,string>` → jsonb (Npgsql) |
+| Suche | generierte `tsvector`-Spalte (Konfiguration `simple`, Shadow Property; eigene Felder per `jsonb_to_tsvector` mit Gewicht C, 2.7) + GIN-Index; zusätzlich `pg_trgm` GIN-Index auf Namen/Titel; Treffer bei Präfix-Volltext **oder** Wortähnlichkeit ≥ 0,6 (`<%`); Ranking = Wortähnlichkeit + `ts_rank`; Command Palette, Listen und Autocompletes nutzen dieselbe Suche ab 2 Zeichen (Palette) bzw. 1 Zeichen (Listen); Details siehe ADR-007 |
+| JSONB | `CustomProperties` als `IReadOnlyDictionary<string, PropertyValue>` → jsonb per Value Converter; GIN-Index (`jsonb_ops`) für Listenfilter; Definitionen in `property_definitions` (2.7, ADR-018) |
 | Value Objects | `Pricing` und `Duration` als unveränderliche Records, gemappt als EF Core **Complex Types** (`ComplexProperty`, nullable) – Spalten direkt in `opportunities` (ADR-011) |
 | IDs | UUIDv7, im Konstruktor der Entität gesetzt (nicht durch die DB) |
 
@@ -650,7 +697,7 @@ Bewusst **nicht** vorgesehen: Scraping von LinkedIn-Profilen, da das gegen die N
 ### 9.3 Datenmodell und Ablauf (umgesetzt in SOL-40 bis SOL-46)
 - `EnrichmentRequest`: Zielobjekt (Typ/Id, ohne Fremdschlüssel), Provider, Status (`Pending`, `Running`, `Completed`, `Failed`), angefordert am, Lease-Ende, Versuche, abgeschlossen am, Fehler. Höchstens eine aktive Anfrage (`Pending`/`Running`) je Zielobjekt (partieller Unique-Index). Statuswechsel: `Claim` (auch nach abgelaufener Lease), `Complete`, `ScheduleRetry` (zurück auf `Pending`), `Fail`
 - `EnrichmentSuggestion`: RequestId, Feldname, vorgeschlagener Wert, aktueller Wert, Quelle (URL), Konfidenz (0–1), Entscheidungszeitpunkt, Status (`Open`, `Accepted`, `Rejected`, `Superseded`); die Quelle sind 1–10 absolute `http`/`https`-URLs (`text[]`), die Adresse als Ganzes ein JSON-Wert; offene Vorschläge älterer Anfragen werden beim Abschluss einer neuen Anfrage `Superseded`
-- Vorschläge je Feld: offizieller Firmenname (`Name`, ersetzt bei Übernahme den Namen der Organisation; SOL-47), Adresse (als Ganzes), Telefon und E-Mail (feste Felder der Organisation, SOL-49), Rechtsform, Registergericht und -nummer, Geschäftsführung, USt-IdNr. (in `ExtraFields`) sowie ein Firmenprofil mit allgemeinen Informationen (Branche, Größe, Leistungen, Kurzbeschreibung …) als Markdown mit Quellen.
+- Vorschläge je Feld: offizieller Firmenname (`Name`, ersetzt bei Übernahme den Namen der Organisation; SOL-47), Adresse (als Ganzes), Telefon und E-Mail (feste Felder der Organisation, SOL-49), Rechtsform, Registergericht und -nummer, Geschäftsführung, USt-IdNr. (Systemfelder der eigenen Felder, 2.7; bis SOL-11 in `ExtraFields`) sowie ein Firmenprofil mit allgemeinen Informationen (Branche, Größe, Leistungen, Kurzbeschreibung …) als Markdown mit Quellen.
 - Übernahme (`AcceptSuggestion`, SOL-45) schreibt den Wert über die regulären Felder der Organisation, d. h. mit Audit-Eintrag, und die Timeline zeigt „Angereichert aus <Quelle>“ (2.5). Sie ist nur für offene Vorschläge möglich und scheitert bei bereits entschiedenen, überholten (`Superseded`) oder unlesbaren Werten sowie bei archivierter Organisation, ohne etwas zu ändern. Der Vorschlag bleibt als `Accepted` mit Zeitpunkt, Quelle und Konfidenz der Herkunftsnachweis. `RejectSuggestion` lässt die Organisation unverändert. `GetEnrichmentSuggestions` liefert die offenen Vorschläge mit dem aktuellen Wert der Organisation (Adresse als eine Zeile) und den Status der letzten Anfrage. Das Firmenprofil wird als Activity vom Typ `Note` mit Herkunft `Enrichment` angelegt (neuer Wert von `ActivityOrigin`, SOL-45) und erscheint dadurch selbst in der Timeline.
 - Verarbeitung: `EnrichmentRequest` mit Status `Pending` dient als Queue; ein eigener `EnrichmentProcessor` beansprucht Anfragen per Claim mit Lease wie die Outbox (ADR-008, ADR-016). Nach einem wiederholbaren Fehler (Timeout, Überlastung, Netzwerk) folgt ein neuer Versuch, höchstens `Enrichment__MaxAttempts` (Default 3); sonst steht die Anfrage auf `Failed` mit Fehlertext. Beim Abschluss werden die Vorschläge samt aktuellem Wert gespeichert und ältere offene Vorschläge der Organisation `Superseded`.
 - `RequestEnrichment` (SOL-44) legt die Anfrage an und lehnt ab, wenn die Anreicherung nicht eingerichtet ist, die Organisation archiviert ist, schon eine Anfrage läuft oder das Tageslimit `Enrichment__MaxRequestsPerDay` (Default 20, zählt auch fehlgeschlagene Anfragen) erreicht ist. Eine Website ist nicht nötig.
@@ -664,7 +711,7 @@ Bewusst **nicht** vorgesehen: Scraping von LinkedIn-Profilen, da das gegen die N
 
 ### 9.5 Vorbereitung im MVP (ohne Mehraufwand)
 - `Organization.Website` sauber normalisiert speichern (Domain ist der wichtigste Enrichment-Schlüssel).
-- `ExtraFields` (jsonb) nimmt angereicherte Zusatzfelder auf, bis Custom Properties existieren.
+- `ExtraFields` (jsonb) nimmt angereicherte Zusatzfelder auf, bis Custom Properties existieren (umgesetzt mit SOL-11: Systemfelder, 2.7).
 - Outbox/Webhooks (It. 5) so bauen, dass neue Event-Typen wie `enrichment.requested` trivial ergänzbar sind.
 
 ### 9.6 Organisation aus der E-Mail-Domain (SOL-47)
@@ -750,3 +797,4 @@ Bewusst **nicht** vorgesehen: Scraping von LinkedIn-Profilen, da das gegen die N
 | 1.26 | 2026-12-08 | KI-Zusammenfassung der Activities in der Detailansicht (SOL-14, ADR-017): neuer Abschnitt 3.5, Entität `ActivitySummary` (2.4), Karte in S5, Kap. 10 |
 | 1.27 | 2026-12-09 | Satz-Varianten (SOL-17): optionaler Vor-Ort-Satz `Pricing.OnSiteAmount` bei Stunden-/Tagessatz, `EstimatedValue` und Ø Stundensatz mit Mischsatz nach `RemotePercentage` (2.3, S7, US-06 AK3, 2.5, 5, 10) |
 | 1.28 | 2026-12-09 | Einstellungen in Tabs gegliedert (SOL-48): Pipeline, Verbindungen, Schnittstellen, Daten, Konto unter `/settings/{tab}`, Zwei-Spalten-Raster ab `lg` (S6) |
+| 1.29 | 2026-12-09 | Eigene Felder (SOL-11, ADR-018): `ExtraFields` → `CustomProperties` mit `PropertyDefinition` (2.2, 2.4, neuer Abschnitt 2.7), Systemfelder für Anreicherung und Import, Tab „Felder“ (S6), Abschnitt „Weitere Felder“ (S5), Listenfilter (S3/S4), Suche (7.4), REST-API (5), DSGVO-Auskunft (US-19) |
