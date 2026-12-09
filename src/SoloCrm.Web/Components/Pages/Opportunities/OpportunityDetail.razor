@@ -108,7 +108,7 @@ else
                             </Editor>
                         </InlineField>
 
-                        @* Price = model + amount + currency, edited as a group with the live value (US-06 AK3/AK5). *@
+                        @* Price = model + amount + currency (+ on-site rate, SOL-17), edited as a group with the live value (US-06 AK3/AK5). *@
                         <InlineField Label="Preis" Field="@nameof(IOpportunityFields.Amount)" IsEmpty="o.Pricing is null"
                                      OnBeginEdit="BeginPricingEdit" Save="SavePricingAsync" ShowActions="true">
                             <Display>@o.Pricing?.ToDisplayString()</Display>
@@ -124,14 +124,21 @@ else
                                         </MudSelect>
                                     </div>
                                     <div class="d-flex gap-2">
-                                        <MudNumericField T="decimal?" @bind-Value="_amount" Label="@Labels.AmountLabel(_pricingModel)" Immediate="true"
+                                        <MudNumericField T="decimal?" @bind-Value="_amount" Label="@AmountLabel" Immediate="true"
                                                          AutoFocus="true" HideSpinButtons="true" Min="0" Margin="Margin.Dense" HelperText="leer = kein Preis"
                                                          Adornment="Adornment.End" AdornmentText="@Labels.AmountUnit(_pricingModel, _currency)"
                                                          Error="context.HasError" />
                                         <MudTextField T="string" Value="_currency" ValueChanged="v => _currency = v?.Trim().ToUpperInvariant() ?? string.Empty"
                                                       Label="Währung" MaxLength="3" Immediate="true" Margin="Margin.Dense" Style="max-width: 90px;" />
                                     </div>
-                                    <MudText Typo="Typo.caption" data-test="estimated-value">@ValueHint(DraftPricing, o.Duration, UtilizationFor(_pricingModel))</MudText>
+                                    @if (Pricing.SupportsOnSiteAmount(_pricingModel))
+                                    {
+                                        <MudNumericField T="decimal?" @bind-Value="_onSiteAmount" Label="Vor-Ort-Satz" Immediate="true"
+                                                         HideSpinButtons="true" Min="0" Margin="Margin.Dense" data-test="on-site-amount"
+                                                         HelperText="optional; gewichtet nach Remote-Anteil"
+                                                         Adornment="Adornment.End" AdornmentText="@Labels.AmountUnit(_pricingModel, _currency)" />
+                                    }
+                                    <MudText Typo="Typo.caption" data-test="estimated-value">@ValueHint(DraftPricing, o.Duration, UtilizationFor(_pricingModel), o.RemotePercentage)</MudText>
                                 </MudStack>
                             </Editor>
                         </InlineField>
@@ -158,7 +165,7 @@ else
                                             </MudSelect>
                                         </div>
                                     </div>
-                                    <MudText Typo="Typo.caption">@ValueHint(o.Pricing, DraftDuration, o.Utilization)</MudText>
+                                    <MudText Typo="Typo.caption">@ValueHint(o.Pricing, DraftDuration, o.Utilization, o.RemotePercentage)</MudText>
                                 </MudStack>
                             </Editor>
                         </InlineField>
@@ -218,6 +225,7 @@ else
     private ContactOption? _contactDraft;
     private PricingModel _pricingModel;
     private decimal? _amount;
+    private decimal? _onSiteAmount;
     private string _currency = Currency.Euro;
     private int? _durationValue;
     private DurationUnit _durationUnit = DurationUnit.Months;
@@ -279,7 +287,7 @@ else
         var command = change(new UpdateOpportunity.Command(
             o.Id, o.Title, o.StageId, o.LostReason, o.ClientOrganizationId, o.AgencyOrganizationId, o.PrimaryContactId,
             o.Pricing?.Model, o.Pricing?.Amount, o.Pricing?.Currency, o.StartDate, o.Duration?.Value, o.Duration?.Unit,
-            o.Utilization, o.RemotePercentage, o.Source, o.ReceivedOn));
+            o.Utilization, o.RemotePercentage, o.Source, o.ReceivedOn, o.Pricing?.OnSiteAmount));
         var result = await UpdateHandler.Handle(command, CancellationToken.None);
         if (result.IsFailure)
         {
@@ -336,14 +344,19 @@ else
         var pricing = _opportunity!.Pricing;
         _pricingModel = pricing?.Model ?? _defaultPricingModel;
         _amount = pricing?.Amount;
+        _onSiteAmount = pricing?.OnSiteAmount;
         _currency = pricing?.Currency ?? _defaultCurrency;
     }
 
-    /// <summary>Utilization only applies to hourly and daily rates; it is dropped when switching to another model.</summary>
+    /// <summary>
+    /// Utilization and the on-site rate only apply to hourly and daily rates; they are dropped when switching to another
+    /// model. Clearing the amount clears the on-site rate as well.
+    /// </summary>
     private Task<Error?> SavePricingAsync() => SaveAsync(c => c with
     {
         PricingModel = _pricingModel,
         Amount = _amount,
+        OnSiteAmount = _amount is null ? null : DraftOnSiteAmount,
         Currency = string.IsNullOrWhiteSpace(_currency) ? null : _currency,
         Utilization = UtilizationFor(_pricingModel),
     });
@@ -363,23 +376,33 @@ else
 
     private int? UtilizationFor(PricingModel model) => Opportunity.UsesUtilization(model) ? _opportunity!.Utilization : null;
 
+    private decimal? DraftOnSiteAmount => Pricing.SupportsOnSiteAmount(_pricingModel) ? _onSiteAmount : null;
+
+    /// <summary>With an on-site rate the amount is the remote rate (SOL-17).</summary>
+    private string AmountLabel => DraftOnSiteAmount is not null
+        ? $"{Labels.AmountLabel(_pricingModel)} remote"
+        : Labels.AmountLabel(_pricingModel);
+
     private Pricing? DraftPricing =>
-        _amount is { } amount && amount > 0 && amount <= Pricing.MaxAmount && decimal.Round(amount, 2) == amount && Currency.IsValid(_currency)
-            ? Pricing.Create(_pricingModel, amount, _currency)
+        IsValidAmount(_amount) && Currency.IsValid(_currency) && (DraftOnSiteAmount is null || IsValidAmount(DraftOnSiteAmount))
+            ? Pricing.Create(_pricingModel, _amount!.Value, _currency, DraftOnSiteAmount)
             : null;
+
+    private static bool IsValidAmount(decimal? amount) =>
+        amount is { } value && value > 0 && value <= Pricing.MaxAmount && decimal.Round(value, 2) == value;
 
     private Duration? DraftDuration =>
         _durationValue is >= 1 and <= Duration.MaxValue ? Duration.Create(_durationValue.Value, _durationUnit) : null;
 
     /// <summary>Live value while editing, calculated like everywhere else (US-06 AK5).</summary>
-    private string ValueHint(Pricing? pricing, Duration? duration, int? utilization)
+    private string ValueHint(Pricing? pricing, Duration? duration, int? utilization, int? remotePercentage)
     {
         if (_valuation is null)
         {
             return "";
         }
 
-        var value = OpportunityValuation.EstimatedValue(pricing, duration, utilization, _valuation);
+        var value = OpportunityValuation.EstimatedValue(pricing, duration, utilization, remotePercentage, _valuation);
         var mrr = OpportunityValuation.MonthlyRecurringValue(pricing);
         return value is null
             ? pricing is null ? "Für den geschätzten Wert fehlt der Betrag." : "Für den geschätzten Wert fehlt die Laufzeit."

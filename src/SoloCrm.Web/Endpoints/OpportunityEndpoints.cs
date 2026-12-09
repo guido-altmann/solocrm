@@ -16,7 +16,7 @@ internal static class OpportunityEndpoints
     private static readonly string[] PatchFields =
     [
         "title", "stageId", "lostReason", "clientOrganizationId", "agencyOrganizationId", "primaryContactId", "pricingModel",
-        "amount", "currency", "startDate", "durationValue", "durationUnit", "utilization", "remotePercentage", "source",
+        "amount", "onSiteAmount", "currency", "startDate", "durationValue", "durationUnit", "utilization", "remotePercentage", "source",
         "receivedOn",
     ];
 
@@ -76,7 +76,7 @@ internal static class OpportunityEndpoints
             r => TypedResults.Ok(new PageResponse<OpportunityListItem>(
                 [.. r.Items.Select(o => new OpportunityListItem(
                     o.Id, o.Title, o.StageId, o.StageName, o.StageStatus, o.ClientOrganizationId, o.AgencyOrganizationId,
-                    o.PrimaryContactId, o.Pricing?.Model, o.Pricing?.Amount, o.Pricing?.Currency, o.Source, o.IsArchived,
+                    o.PrimaryContactId, o.Pricing?.Model, o.Pricing?.Amount, o.Pricing?.OnSiteAmount, o.Pricing?.Currency, o.Source, o.IsArchived,
                     o.ReceivedOn, o.CreatedAt, TagResponse.From(o.Tags)))],
                 pageIndex + 1,
                 size,
@@ -114,7 +114,8 @@ internal static class OpportunityEndpoints
                 request.Utilization,
                 request.RemotePercentage,
                 request.Source,
-                request.ReceivedOn),
+                request.ReceivedOn,
+                request.OnSiteAmount),
             cancellationToken);
 
         return result.IsSuccess
@@ -140,6 +141,9 @@ internal static class OpportunityEndpoints
 
         var o = current.Value;
         var patch = MergePatch.Parse(body, PatchFields, json.Value.SerializerOptions);
+
+        // Clearing the amount clears the pricing, so an on-site rate that is not sent goes with it.
+        var amount = patch.Value("amount", o.Pricing?.Amount);
         var command = new UpdateOpportunity.Command(
             id,
             patch.Value("title", o.Title),
@@ -149,7 +153,7 @@ internal static class OpportunityEndpoints
             patch.Value("agencyOrganizationId", o.AgencyOrganizationId),
             patch.Value("primaryContactId", o.PrimaryContactId),
             patch.Value("pricingModel", o.Pricing?.Model),
-            patch.Value("amount", o.Pricing?.Amount),
+            amount,
             patch.Value("currency", o.Pricing?.Currency),
             patch.Value("startDate", o.StartDate),
             patch.Value("durationValue", o.Duration?.Value),
@@ -157,7 +161,8 @@ internal static class OpportunityEndpoints
             patch.Value("utilization", o.Utilization),
             patch.Value("remotePercentage", o.RemotePercentage),
             patch.Value<LeadSource?>("source", o.Source),
-            patch.Value<DateOnly?>("receivedOn", o.ReceivedOn));
+            patch.Value<DateOnly?>("receivedOn", o.ReceivedOn),
+            patch.Value("onSiteAmount", amount is null ? null : o.Pricing?.OnSiteAmount));
         if (!patch.IsValid)
         {
             return patch.ValidationProblem();
@@ -192,7 +197,7 @@ internal static class OpportunityEndpoints
         var o = opportunity.Value;
         var detail = new OpportunityDetail(
             o.Id, o.Title, o.StageId, o.StageName, o.StageStatus, o.LostReason, o.ClosedAt, o.ClientOrganizationId,
-            o.AgencyOrganizationId, o.PrimaryContactId, o.Pricing?.Model, o.Pricing?.Amount, o.Pricing?.Currency, o.StartDate,
+            o.AgencyOrganizationId, o.PrimaryContactId, o.Pricing?.Model, o.Pricing?.Amount, o.Pricing?.OnSiteAmount, o.Pricing?.Currency, o.StartDate,
             o.Duration?.Value, o.Duration?.Unit, o.Utilization, o.RemotePercentage, o.Source, o.ReceivedOn, o.IsArchived, o.EstimatedValue,
             o.MonthlyRecurringValue, tags.IsSuccess ? TagResponse.From(tags.Value.Items) : []);
 

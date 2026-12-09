@@ -33,6 +33,34 @@ public sealed class TimelineAuditFilterTests
     }
 
     [Fact]
+    public void FormatPricing_OnSiteAmount_ShowsBothRates()
+    {
+        var state = new Dictionary<string, string?>
+        {
+            ["Pricing.Model"] = "Hourly",
+            ["Pricing.Amount"] = "95",
+            ["Pricing.OnSiteAmount"] = "110",
+            ["Pricing.Currency"] = "EUR",
+        };
+
+        TimelineAuditFilter.FormatPricing(state).Should().Be("95 €/h remote · 110 €/h vor Ort");
+    }
+
+    [Fact]
+    public void FormatPricing_OnSiteAmountForFixedPrice_IsLeftOut()
+    {
+        var state = new Dictionary<string, string?>
+        {
+            ["Pricing.Model"] = "FixedPrice",
+            ["Pricing.Amount"] = "8000",
+            ["Pricing.OnSiteAmount"] = "9000",
+            ["Pricing.Currency"] = "EUR",
+        };
+
+        TimelineAuditFilter.FormatPricing(state).Should().Be("8.000 € fix");
+    }
+
+    [Fact]
     public void FormatPricing_NoAmountOrIncompleteState_FallsBack()
     {
         TimelineAuditFilter.FormatPricing(new Dictionary<string, string?>()).Should().Be("–");

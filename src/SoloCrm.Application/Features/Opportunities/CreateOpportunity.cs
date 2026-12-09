@@ -26,7 +26,8 @@ public static class CreateOpportunity
         int? Utilization = null,
         int? RemotePercentage = null,
         LeadSource? Source = null,
-        DateOnly? ReceivedOn = null) : IOpportunityFields;
+        DateOnly? ReceivedOn = null,
+        decimal? OnSiteAmount = null) : IOpportunityFields;
 
     public sealed record Result(Guid Id);
 

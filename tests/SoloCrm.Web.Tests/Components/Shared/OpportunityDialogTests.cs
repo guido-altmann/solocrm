@@ -93,6 +93,47 @@ public sealed class OpportunityDialogTests : BunitContext
     }
 
     [Fact]
+    public async Task EnterOnSiteAmount_Hourly_BlendsLiveEstimatedValueByRemotePercentage()
+    {
+        var provider = await OpenDialogAsync();
+
+        provider.Find("[data-test=amount]").Input("100");
+        provider.Find("[data-test=on-site-amount]").Input("120");
+        provider.Find("[data-test=duration-value]").Input("1");
+        provider.Find("[data-test=remote-percentage]").Input("50");
+
+        // (100 × 50 % + 120 × 50 %) €/h × 8 h × 20 days
+        provider.WaitForAssertion(() =>
+            provider.Find("[data-test=estimated-value]").TextContent.Should().Contain("17.600 €"));
+    }
+
+    [Fact]
+    public async Task Open_FixedPrice_HidesOnSiteAmount()
+    {
+        UseDefaults(PricingModel.FixedPrice);
+        var provider = await OpenDialogAsync();
+
+        provider.FindAll("[data-test=on-site-amount]").Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Submit_OnSiteAmount_SendsCreateWithOnSiteAmount()
+    {
+        _create.Handle(Arg.Any<CreateOpportunity.Command>(), Arg.Any<CancellationToken>())
+            .Returns(Result<CreateOpportunity.Result>.Success(new CreateOpportunity.Result(Guid.CreateVersion7())));
+        var provider = await OpenDialogAsync();
+
+        provider.Find("input").Input("Migration Azure");
+        provider.Find("[data-test=amount]").Input("95");
+        provider.Find("[data-test=on-site-amount]").Input("110");
+        await provider.Find("form").SubmitAsync();
+
+        await _create.Received(1).Handle(
+            Arg.Is<CreateOpportunity.Command>(c => c.Amount == 95m && c.OnSiteAmount == 110m),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
     public async Task EnterAmount_RetainerWithoutDuration_ShowsValueAndMrr()
     {
         UseDefaults(PricingModel.Retainer);

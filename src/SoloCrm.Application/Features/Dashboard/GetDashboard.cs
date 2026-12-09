@@ -95,6 +95,7 @@ public static class GetDashboard
                     o.Pricing,
                     o.Duration,
                     o.Utilization,
+                    o.RemotePercentage,
                     o.StartDate,
                     o.ReceivedOn,
                     o.ClosedAt,
@@ -143,7 +144,7 @@ public static class GetDashboard
 
         private static List<RateAverage> Averages(IEnumerable<Row> opportunities, ValuationSettings valuation) =>
             opportunities
-                .Select(o => (o.Pricing?.Currency, Rate: OpportunityValuation.HourlyRate(o.Pricing, valuation)))
+                .Select(o => (o.Pricing?.Currency, Rate: OpportunityValuation.HourlyRate(o.Pricing, o.RemotePercentage, valuation)))
                 .Where(r => r.Rate is not null)
                 .GroupBy(r => r.Currency!, StringComparer.Ordinal)
                 .Select(g => new RateAverage(g.Key, decimal.Round(g.Average(r => r.Rate!.Value), 2, MidpointRounding.AwayFromZero), g.Count()))
@@ -154,7 +155,7 @@ public static class GetDashboard
         private static PipelineValue PipelineOf(List<Row> open, ValuationSettings valuation)
         {
             var values = open
-                .Select(o => (o.Pricing?.Currency, Value: OpportunityValuation.EstimatedValue(o.Pricing, o.Duration, o.Utilization, valuation)))
+                .Select(o => (o.Pricing?.Currency, Value: OpportunityValuation.EstimatedValue(o.Pricing, o.Duration, o.Utilization, o.RemotePercentage, valuation)))
                 .ToList();
 
             var totals = Totals(values.Where(v => v.Value is not null).Select(v => (v.Currency!, v.Value!.Value)));
@@ -189,6 +190,7 @@ public static class GetDashboard
             Pricing? Pricing,
             Duration? Duration,
             int? Utilization,
+            int? RemotePercentage,
             DateOnly? StartDate,
             DateOnly ReceivedOn,
             DateTimeOffset? ClosedAt,

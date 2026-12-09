@@ -28,7 +28,8 @@ public static class UpdateOpportunity
         int? Utilization,
         int? RemotePercentage,
         LeadSource? Source,
-        DateOnly? ReceivedOn = null) : IOpportunityFields;
+        DateOnly? ReceivedOn = null,
+        decimal? OnSiteAmount = null) : IOpportunityFields;
 
     public sealed record Result(Guid Id);
 

@@ -43,6 +43,28 @@ public sealed class OpportunityPersistenceTests(PostgresFixture postgres) : Hand
     }
 
     [Fact]
+    public async Task SaveAndLoad_WithOnSiteAmount_RoundTripsBothRates()
+    {
+        var pricing = Pricing.Create(PricingModel.Hourly, 95m, onSiteAmount: 110.50m);
+        var id = await AddAsync(new OpportunityDetails(Pricing: pricing, RemotePercentage: 40));
+
+        await using var db = OpenDb();
+        (await db.Opportunities.SingleAsync(o => o.Id == id, Ct)).Pricing.Should().Be(pricing);
+    }
+
+    [Fact]
+    public async Task Update_OnlyOnSiteAmountAdded_AuditsOnlyOnSiteAmount()
+    {
+        var id = await AddAsync(new OpportunityDetails(Pricing: Pricing.Create(PricingModel.Hourly, 95m)));
+
+        await UpdateAsync(id, new OpportunityDetails(Pricing: Pricing.Create(PricingModel.Hourly, 95m, onSiteAmount: 110m)));
+
+        await using var db = OpenDb();
+        (await db.AuditEntries.SingleAsync(a => a.Action == AuditAction.Updated, Ct))
+            .Changes.Should().Equal(new AuditChange("Pricing.OnSiteAmount", null, "110"));
+    }
+
+    [Fact]
     public async Task SaveAndLoad_WithoutPricingAndDuration_LoadsNull()
     {
         var id = await AddAsync(new OpportunityDetails());

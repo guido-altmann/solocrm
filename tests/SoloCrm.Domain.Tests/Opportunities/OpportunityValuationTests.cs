@@ -55,7 +55,7 @@ public sealed class OpportunityValuationTests
     {
         var duration = durationValue is { } value ? Duration.Create(value, durationUnit!.Value) : null;
 
-        var result = OpportunityValuation.EstimatedValue(Pricing.Create(model, amount), duration, utilization, Settings);
+        var result = OpportunityValuation.EstimatedValue(Pricing.Create(model, amount), duration, utilization, null, Settings);
 
         result.Should().Be(expected);
     }
@@ -63,14 +63,14 @@ public sealed class OpportunityValuationTests
     [Fact]
     public void EstimatedValue_NoPricing_ReturnsNull()
     {
-        OpportunityValuation.EstimatedValue(null, Duration.Create(3, DurationUnit.Months), 100, Settings).Should().BeNull();
+        OpportunityValuation.EstimatedValue(null, Duration.Create(3, DurationUnit.Months), 100, null, Settings).Should().BeNull();
     }
 
     [Fact]
     public void EstimatedValue_CustomHoursPerDay_UsesSetting()
     {
         var result = OpportunityValuation.EstimatedValue(
-            Pricing.Create(PricingModel.Hourly, 100m), Duration.Create(10, DurationUnit.Days), null, new ValuationSettings(7.5m, 12));
+            Pricing.Create(PricingModel.Hourly, 100m), Duration.Create(10, DurationUnit.Days), null, null, new ValuationSettings(7.5m, 12));
 
         result.Should().Be(7_500m);
     }
@@ -78,9 +78,35 @@ public sealed class OpportunityValuationTests
     [Fact]
     public void EstimatedValue_RetainerWithoutDuration_UsesValuationMonthsSetting()
     {
-        var result = OpportunityValuation.EstimatedValue(Pricing.Create(PricingModel.Retainer, 2_500m), null, null, new ValuationSettings(8m, 6));
+        var result = OpportunityValuation.EstimatedValue(Pricing.Create(PricingModel.Retainer, 2_500m), null, null, null, new ValuationSettings(8m, 6));
 
         result.Should().Be(15_000m);
+    }
+
+    [Theory]
+    [InlineData(PricingModel.Hourly, 100, 120, 100, null, 8_000)]
+    [InlineData(PricingModel.Hourly, 100, 120, 0, null, 9_600)]
+    [InlineData(PricingModel.Hourly, 100, 120, 60, null, 8_640)]
+    [InlineData(PricingModel.Hourly, 100, 120, 60, 50, 4_320)]
+    [InlineData(PricingModel.Hourly, 100, 120, null, null, 8_000)]
+    [InlineData(PricingModel.Daily, 800, 1_000, 75, null, 8_500)]
+    [InlineData(PricingModel.Daily, 800, 1_000, null, null, 8_000)]
+    public void EstimatedValue_OnSiteRate_BlendsByRemotePercentage(
+        PricingModel model, int remote, int onSite, int? remotePercentage, int? utilization, int expected)
+    {
+        var result = OpportunityValuation.EstimatedValue(
+            Pricing.Create(model, remote, onSiteAmount: onSite), Duration.Create(10, DurationUnit.Days), utilization, remotePercentage, Settings);
+
+        result.Should().Be(expected);
+    }
+
+    [Fact]
+    public void EstimatedValue_RemotePercentageWithoutOnSiteRate_UsesAmount()
+    {
+        var result = OpportunityValuation.EstimatedValue(
+            Pricing.Create(PricingModel.Hourly, 100m), Duration.Create(10, DurationUnit.Days), null, 30, Settings);
+
+        result.Should().Be(8_000m);
     }
 
     [Theory]
@@ -109,13 +135,22 @@ public sealed class OpportunityValuationTests
     {
         var settings = new ValuationSettings(decimal.Parse(hoursPerDay, System.Globalization.CultureInfo.InvariantCulture), 12);
 
-        OpportunityValuation.HourlyRate(Pricing.Create(model, amount), settings).Should().Be(expected);
+        OpportunityValuation.HourlyRate(Pricing.Create(model, amount), null, settings).Should().Be(expected);
     }
 
     [Fact]
     public void HourlyRate_NoPricing_ReturnsNull()
     {
-        OpportunityValuation.HourlyRate(null, Settings).Should().BeNull();
+        OpportunityValuation.HourlyRate(null, null, Settings).Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(PricingModel.Hourly, 100, 120, 50, 110)]
+    [InlineData(PricingModel.Hourly, 100, 120, null, 100)]
+    [InlineData(PricingModel.Daily, 800, 960, 0, 120)]
+    public void HourlyRate_OnSiteRate_BlendsByRemotePercentage(PricingModel model, int remote, int onSite, int? remotePercentage, int expected)
+    {
+        OpportunityValuation.HourlyRate(Pricing.Create(model, remote, onSiteAmount: onSite), remotePercentage, Settings).Should().Be(expected);
     }
 
     public static TheoryData<string?, int?, DurationUnit?, string, string, bool> RunningCases => new()

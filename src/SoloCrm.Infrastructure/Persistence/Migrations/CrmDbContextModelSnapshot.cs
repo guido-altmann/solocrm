@@ -18,7 +18,7 @@ partial class CrmDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261208150125_AddActivitySummaries";
+    public override string LastMigrationId => "20261209083753_AddPricingOnSiteAmount";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -1211,6 +1211,11 @@ partial class CrmDbContextModelSnapshot : ModelSnapshot
                             .HasMaxLength(20)
                             .HasColumnType("character varying(20)")
                             .HasColumnName("pricing_model");
+
+                        b1.Property<decimal?>("OnSiteAmount")
+                            .HasPrecision(12, 2)
+                            .HasColumnType("numeric(12,2)")
+                            .HasColumnName("pricing_on_site_amount");
                     });
 
                 b.HasKey("Id")
@@ -1244,6 +1249,8 @@ partial class CrmDbContextModelSnapshot : ModelSnapshot
                         t.HasCheckConstraint("ck_opportunities_duration_value", "duration_value > 0");
 
                         t.HasCheckConstraint("ck_opportunities_pricing_amount", "pricing_amount > 0");
+
+                        t.HasCheckConstraint("ck_opportunities_pricing_on_site_amount", "pricing_on_site_amount > 0");
 
                         t.HasCheckConstraint("ck_opportunities_remote_percentage", "remote_percentage BETWEEN 0 AND 100");
 

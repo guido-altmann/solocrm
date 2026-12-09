@@ -25,6 +25,12 @@ public interface IOpportunityFields
     /// <summary>ISO 4217 code; defaults to the <c>DefaultCurrency</c> setting.</summary>
     string? Currency { get; }
 
+    /// <summary>
+    /// On-site rate besides the remote rate <see cref="Amount"/> (SOL-17); requires an amount and is ignored for
+    /// fixed price and retainer.
+    /// </summary>
+    decimal? OnSiteAmount { get; }
+
     DateOnly? StartDate { get; }
 
     /// <summary>Without a value the duration is open-ended.</summary>
@@ -74,6 +80,19 @@ public sealed class OpportunityFieldsValidator<T> : AbstractValidator<T>
             .WithMessage("Der Betrag ist zu groß.")
             .PrecisionScale(12, 2, ignoreTrailingZeros: true)
             .WithMessage("Der Betrag darf höchstens zwei Nachkommastellen haben.");
+
+        RuleFor(c => c.OnSiteAmount)
+            .GreaterThan(0)
+            .WithMessage("Der Vor-Ort-Satz muss größer als 0 sein.")
+            .LessThanOrEqualTo(Pricing.MaxAmount)
+            .WithMessage("Der Vor-Ort-Satz ist zu groß.")
+            .PrecisionScale(12, 2, ignoreTrailingZeros: true)
+            .WithMessage("Der Vor-Ort-Satz darf höchstens zwei Nachkommastellen haben.");
+
+        RuleFor(c => c.OnSiteAmount)
+            .Null()
+            .WithMessage("Ein Vor-Ort-Satz braucht einen Remote-Satz (Betrag).")
+            .When(c => c.Amount is null);
 
         RuleFor(c => c.Currency)
             .Must(Currency.IsValid)
@@ -166,7 +185,10 @@ internal static class OpportunityRules
         return null;
     }
 
-    /// <summary>Builds the domain details; missing model and currency fall back to the settings.</summary>
+    /// <summary>
+    /// Builds the domain details; missing model and currency fall back to the settings. An on-site rate is dropped
+    /// for models without one (like the utilization).
+    /// </summary>
     public static async Task<OpportunityDetails> ToDetailsAsync(IOpportunityFields fields, IAppSettings settings, CancellationToken cancellationToken)
     {
         Pricing? pricing = null;
@@ -174,7 +196,8 @@ internal static class OpportunityRules
         {
             var model = fields.PricingModel ?? await settings.GetAsync(AppSettingKeys.DefaultPricingModel, cancellationToken);
             var currency = fields.Currency ?? await settings.GetAsync(AppSettingKeys.DefaultCurrency, cancellationToken);
-            pricing = Pricing.Create(model, amount, currency);
+            var onSiteAmount = Pricing.SupportsOnSiteAmount(model) ? fields.OnSiteAmount : null;
+            pricing = Pricing.Create(model, amount, currency, onSiteAmount);
         }
 
         var duration = fields.DurationValue is { } value ? Duration.Create(value, fields.DurationUnit!.Value) : null;

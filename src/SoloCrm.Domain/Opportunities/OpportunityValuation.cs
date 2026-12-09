@@ -13,9 +13,15 @@ public static class OpportunityValuation
     /// <remarks>
     /// Hourly: amount × hours/day × working days × utilization; daily: amount × working days × utilization;
     /// fixed price: amount; retainer: amount × months (without duration: × <see cref="ValuationSettings.RetainerValuationMonths"/>).
-    /// Missing utilization counts as 100 %.
+    /// Missing utilization counts as 100 %. With an on-site rate, hourly and daily rates use
+    /// <see cref="Pricing.BlendedAmount"/> weighted by <paramref name="remotePercentage"/> (SOL-17).
     /// </remarks>
-    public static decimal? EstimatedValue(Pricing? pricing, Duration? duration, int? utilization, ValuationSettings settings)
+    public static decimal? EstimatedValue(
+        Pricing? pricing,
+        Duration? duration,
+        int? utilization,
+        int? remotePercentage,
+        ValuationSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
@@ -30,10 +36,10 @@ public static class OpportunityValuation
         {
             PricingModel.Hourly => duration is null
                 ? null
-                : pricing.Amount * settings.HoursPerDay * duration.ToWorkingDays() * utilizationFactor,
+                : pricing.BlendedAmount(remotePercentage) * settings.HoursPerDay * duration.ToWorkingDays() * utilizationFactor,
             PricingModel.Daily => duration is null
                 ? null
-                : pricing.Amount * duration.ToWorkingDays() * utilizationFactor,
+                : pricing.BlendedAmount(remotePercentage) * duration.ToWorkingDays() * utilizationFactor,
             PricingModel.FixedPrice => pricing.Amount,
             _ => pricing.Amount * (duration?.ToMonths() ?? settings.RetainerValuationMonths),
         };
@@ -45,16 +51,17 @@ public static class OpportunityValuation
 
     /// <summary>
     /// Rate normalized to an hourly rate (dashboard, SOL-10): hourly rate as given, daily rate divided by
-    /// <see cref="ValuationSettings.HoursPerDay"/>; fixed price, retainer and no pricing → <c>null</c>.
+    /// <see cref="ValuationSettings.HoursPerDay"/>; with an on-site rate the blend by <paramref name="remotePercentage"/>
+    /// (SOL-17); fixed price, retainer and no pricing → <c>null</c>.
     /// </summary>
-    public static decimal? HourlyRate(Pricing? pricing, ValuationSettings settings)
+    public static decimal? HourlyRate(Pricing? pricing, int? remotePercentage, ValuationSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
         return pricing?.Model switch
         {
-            PricingModel.Hourly => pricing.Amount,
-            PricingModel.Daily => pricing.Amount / settings.HoursPerDay,
+            PricingModel.Hourly => pricing.BlendedAmount(remotePercentage),
+            PricingModel.Daily => pricing.BlendedAmount(remotePercentage) / settings.HoursPerDay,
             _ => null,
         };
     }

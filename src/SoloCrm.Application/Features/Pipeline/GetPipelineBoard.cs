@@ -69,6 +69,7 @@ public static class GetPipelineBoard
                     o.Pricing,
                     o.Duration,
                     o.Utilization,
+                    o.RemotePercentage,
                     o.LostReason,
                     o.ClosedAt,
                     o.ReceivedOn,
@@ -82,7 +83,7 @@ public static class GetPipelineBoard
                 .ToListAsync(cancellationToken);
 
             var cardsByStage = opportunities
-                .Select(o => new { o.Id, o.StageId, o.Title, o.ClientName, o.AgencyName, o.Pricing, o.Duration, o.Utilization, o.LostReason, o.ClosedAt, o.Tags,
+                .Select(o => new { o.Id, o.StageId, o.Title, o.ClientName, o.AgencyName, o.Pricing, o.Duration, o.Utilization, o.RemotePercentage, o.LostReason, o.ClosedAt, o.Tags,
                     LastActivityAt = o.LastActivityAt ?? clock.StartOfDayUtc(o.ReceivedOn) })
                 .Select(o => new Card(
                     o.Id,
@@ -92,7 +93,7 @@ public static class GetPipelineBoard
                     o.AgencyName,
                     o.Pricing?.ToDisplayString(),
                     o.Pricing?.Currency,
-                    OpportunityValuation.EstimatedValue(o.Pricing, o.Duration, o.Utilization, valuation),
+                    OpportunityValuation.EstimatedValue(o.Pricing, o.Duration, o.Utilization, o.RemotePercentage, valuation),
                     OpportunityValuation.MonthlyRecurringValue(o.Pricing),
                     o.LostReason,
                     o.ClosedAt,

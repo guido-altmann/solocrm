@@ -61,6 +61,53 @@ public sealed class OpportunityHandlerTests(PostgresFixture postgres) : HandlerT
     }
 
     [Fact]
+    public async Task Create_OnSiteAmount_PersistsAndBlendsEstimatedValueByRemotePercentage()
+    {
+        var id = await CreateAsync(new CreateOpportunity.Command(
+            "Migration", PricingModel: PricingModel.Hourly, Amount: 100m, DurationValue: 10, DurationUnit: DurationUnit.Days,
+            RemotePercentage: 60, OnSiteAmount: 120m));
+
+        var loaded = (await QueryAsync<GetOpportunity.Query, GetOpportunity.Result>(new GetOpportunity.Query(id))).Value;
+        loaded.Pricing.Should().Be(Pricing.Create(PricingModel.Hourly, 100m, onSiteAmount: 120m));
+        loaded.EstimatedValue.Should().Be(108m * 8 * 10);
+    }
+
+    [Fact]
+    public async Task Create_OnSiteAmountForFixedPrice_DropsOnSiteAmount()
+    {
+        var id = await CreateAsync(new CreateOpportunity.Command(
+            "Migration", PricingModel: PricingModel.FixedPrice, Amount: 8_000m, OnSiteAmount: 9_000m));
+
+        await using var db = OpenDb();
+        (await db.Opportunities.SingleAsync(o => o.Id == id, Ct)).Pricing.Should().Be(Pricing.Create(PricingModel.FixedPrice, 8_000m));
+    }
+
+    [Fact]
+    public async Task Create_InvalidOnSiteAmount_ReturnsValidationErrors()
+    {
+        var invalid = await SendAsync<CreateOpportunity.Command, CreateOpportunity.Result>(
+            new CreateOpportunity.Command("Migration", Amount: 95m, OnSiteAmount: 110.555m));
+        var withoutAmount = await SendAsync<CreateOpportunity.Command, CreateOpportunity.Result>(
+            new CreateOpportunity.Command("Migration", OnSiteAmount: 110m));
+
+        invalid.Error.Should().BeOfType<ValidationError>().Which.Errors.Keys.Should().BeEquivalentTo("OnSiteAmount");
+        withoutAmount.Error.Should().BeOfType<ValidationError>().Which.Errors.Keys.Should().BeEquivalentTo("OnSiteAmount");
+    }
+
+    [Fact]
+    public async Task Update_OnSiteAmount_ChangesPricing()
+    {
+        var id = await CreateAsync(new CreateOpportunity.Command("Migration", PricingModel: PricingModel.Daily, Amount: 800m));
+
+        var result = await SendAsync<UpdateOpportunity.Command, UpdateOpportunity.Result>(
+            Update(id, DefaultStages.New, null) with { PricingModel = PricingModel.Daily, Amount = 800m, OnSiteAmount = 950m });
+
+        result.IsSuccess.Should().BeTrue();
+        await using var db = OpenDb();
+        (await db.Opportunities.SingleAsync(o => o.Id == id, Ct)).Pricing.Should().Be(Pricing.Create(PricingModel.Daily, 800m, onSiteAmount: 950m));
+    }
+
+    [Fact]
     public async Task Create_ClosedStage_ReturnsStageNotOpen()
     {
         var result = await SendAsync<CreateOpportunity.Command, CreateOpportunity.Result>(
