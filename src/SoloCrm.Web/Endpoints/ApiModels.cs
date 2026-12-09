@@ -144,6 +144,7 @@ public sealed record OpportunityListItem(
     Guid? PrimaryContactId,
     PricingModel? PricingModel,
     decimal? Amount,
+    decimal? OnSiteAmount,
     string? Currency,
     LeadSource? Source,
     bool IsArchived,
@@ -151,6 +152,8 @@ public sealed record OpportunityListItem(
     DateTimeOffset CreatedAt,
     IReadOnlyList<TagResponse> Tags);
 
+/// <param name="Amount">Hourly/daily rate (with <paramref name="OnSiteAmount"/> the remote rate), total price or monthly amount.</param>
+/// <param name="OnSiteAmount">On-site rate besides the remote rate; only for hourly and daily rates.</param>
 /// <param name="ReceivedOn">When the request came in; may lie before the recording.</param>
 public sealed record OpportunityDetail(
     Guid Id,
@@ -165,6 +168,7 @@ public sealed record OpportunityDetail(
     Guid? PrimaryContactId,
     PricingModel? PricingModel,
     decimal? Amount,
+    decimal? OnSiteAmount,
     string? Currency,
     DateOnly? StartDate,
     int? DurationValue,
@@ -193,7 +197,8 @@ public sealed record CreateOpportunityRequest(
     int? Utilization = null,
     int? RemotePercentage = null,
     LeadSource? Source = null,
-    DateOnly? ReceivedOn = null);
+    DateOnly? ReceivedOn = null,
+    decimal? OnSiteAmount = null);
 
 /// <param name="Type">Default: <c>Note</c>.</param>
 /// <param name="OccurredAt">Default: now; not in the future.</param>

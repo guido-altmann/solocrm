@@ -86,7 +86,7 @@
                         </MudSelect>
                     </MudItem>
                     <MudItem xs="8" sm="5">
-                        <MudNumericField T="decimal?" @bind-Value="_amount" Label="@Labels.AmountLabel(_pricingModel)"
+                        <MudNumericField T="decimal?" @bind-Value="_amount" Label="@AmountLabel"
                                          Immediate="true" HideSpinButtons="true" Min="0" data-test="amount"
                                          Adornment="Adornment.End" AdornmentText="@Labels.AmountUnit(_pricingModel, _currency)"
                                          Error="@_errors.Has(nameof(IOpportunityFields.Amount))"
@@ -98,6 +98,18 @@
                                       Error="@_errors.Has(nameof(IOpportunityFields.Currency))"
                                       ErrorText="@_errors.Text(nameof(IOpportunityFields.Currency))" />
                     </MudItem>
+                    @if (SupportsOnSiteAmount)
+                    {
+                        @* Second rate for on-site work, weighted by the remote share (SOL-17). *@
+                        <MudItem xs="8" sm="5">
+                            <MudNumericField T="decimal?" @bind-Value="_onSiteAmount" Label="Vor-Ort-Satz"
+                                             HelperText="optional; gewichtet nach Remote-Anteil"
+                                             Immediate="true" HideSpinButtons="true" Min="0" data-test="on-site-amount"
+                                             Adornment="Adornment.End" AdornmentText="@Labels.AmountUnit(_pricingModel, _currency)"
+                                             Error="@_errors.Has(nameof(IOpportunityFields.OnSiteAmount))"
+                                             ErrorText="@_errors.Text(nameof(IOpportunityFields.OnSiteAmount))" />
+                        </MudItem>
+                    }
 
                     <MudItem xs="6" sm="3">
                         <MudNumericField T="int?" @bind-Value="_durationValue" Label="Laufzeit" HelperText="leer = offen"
@@ -124,7 +136,7 @@
                         }
                     </MudItem>
                     <MudItem xs="6" sm="3">
-                        <MudNumericField T="int?" @bind-Value="_remotePercentage" Label="Remote" Immediate="true" Min="0" Max="100"
+                        <MudNumericField T="int?" @bind-Value="_remotePercentage" Label="Remote" Immediate="true" Min="0" Max="100" data-test="remote-percentage"
                                          Adornment="Adornment.End" AdornmentText="%"
                                          Error="@_errors.Has(nameof(IOpportunityFields.RemotePercentage))"
                                          ErrorText="@_errors.Text(nameof(IOpportunityFields.RemotePercentage))" />
@@ -199,6 +211,7 @@
     private LeadSource? _source;
     private PricingModel _pricingModel;
     private decimal? _amount;
+    private decimal? _onSiteAmount;
     private string _currency = Currency.Euro;
     private int? _durationValue;
     private DurationUnit _durationUnit = DurationUnit.Months;
@@ -216,24 +229,31 @@
 
     private bool UsesUtilization => Opportunity.UsesUtilization(_pricingModel);
 
-    private Pricing? CurrentPricing =>
-        _amount is { } amount && amount > 0 && amount <= Pricing.MaxAmount && decimal.Round(amount, 2) == amount && Currency.IsValid(_currency)
-            ? Pricing.Create(_pricingModel, amount, _currency)
-            : null;
+    private PricingDraft Draft => new(_pricingModel, _amount, _currency, _onSiteAmount);
+
+    private bool SupportsOnSiteAmount => Draft.SupportsOnSiteAmount;
+
+    private string AmountLabel => Draft.AmountLabel;
+
+    private Pricing? CurrentPricing => Draft.ToPricing();
 
     private Duration? CurrentDuration =>
         _durationValue is >= 1 and <= Duration.MaxValue ? Duration.Create(_durationValue.Value, _durationUnit) : null;
 
-    /// <summary>Calculated live with the same domain service as everywhere else (US-06 AK5).</summary>
+    /// <summary>
+    /// Calculated live with the same domain service as everywhere else (US-06 AK5); hidden while utilization or remote
+    /// share are out of range, as saving would fail.
+    /// </summary>
     private decimal? EstimatedValue =>
-        _defaults is null || (UsesUtilization && _utilization is < 0 or > 100)
+        _defaults is null || (UsesUtilization && _utilization is < 0 or > 100) || _remotePercentage is < 0 or > 100
             ? null
-            : OpportunityValuation.EstimatedValue(CurrentPricing, CurrentDuration, UsesUtilization ? _utilization : null, _defaults.Valuation);
+            : OpportunityValuation.EstimatedValue(
+                CurrentPricing, CurrentDuration, UsesUtilization ? _utilization : null, _remotePercentage, _defaults.Valuation);
 
     private decimal? MonthlyRecurringValue => OpportunityValuation.MonthlyRecurringValue(CurrentPricing);
 
     private string? ValuationHint => CurrentPricing is null
-        ? "Für den geschätzten Wert fehlt der Betrag."
+        ? Draft.MissingPricingHint
         : "Für den geschätzten Wert fehlt die Laufzeit.";
 
     protected override async Task OnInitializedAsync()
@@ -277,7 +297,7 @@
         _source = o.Source;
         if (o.Pricing is { } pricing)
         {
-            (_pricingModel, _amount, _currency) = (pricing.Model, pricing.Amount, pricing.Currency);
+            (_pricingModel, _amount, _currency, _onSiteAmount) = (pricing.Model, pricing.Amount, pricing.Currency, pricing.OnSiteAmount);
         }
 
         if (o.Duration is { } duration)
@@ -316,13 +336,13 @@
                         new UpdateOpportunity.Command(existing.Id, _title, _stageId ?? Guid.Empty,
                             SelectedStageStatus == StageStatus.Lost ? _lostReason : null,
                             _client?.Id, _agency?.Id, _contact?.Id, _pricingModel, _amount, currency, startDate,
-                            _durationValue, durationUnit, utilization, _remotePercentage, _source, receivedOn),
+                            _durationValue, durationUnit, utilization, _remotePercentage, _source, receivedOn, Draft.OnSiteAmountToSave),
                         CancellationToken.None))
                     .Match(r => Result<Guid>.Success(r.Id), Result<Guid>.Failure)
                 : (await CreateHandler.Handle(
                         new CreateOpportunity.Command(_title, _stageId, _client?.Id, _agency?.Id, _contact?.Id,
                             _pricingModel, _amount, currency, startDate, _durationValue, durationUnit, utilization,
-                            _remotePercentage, _source, receivedOn),
+                            _remotePercentage, _source, receivedOn, Draft.OnSiteAmountToSave),
                         CancellationToken.None))
                     .Match(r => Result<Guid>.Success(r.Id), Result<Guid>.Failure);
 

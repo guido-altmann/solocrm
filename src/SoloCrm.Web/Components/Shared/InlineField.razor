@@ -91,6 +91,12 @@
 
     public bool HasError => _error is not null;
 
+    /// <summary>The messages of a validation error for <paramref name="field"/>, for editors with several inputs.</summary>
+    public string? ErrorTextFor(string field) =>
+        _error is ValidationError validation && validation.Errors.TryGetValue(field, out var messages)
+            ? string.Join(" ", messages)
+            : null;
+
     public string? ErrorText => _error switch
     {
         null => null,

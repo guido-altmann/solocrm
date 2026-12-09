@@ -123,7 +123,7 @@ erDiagram
 | StartDate | DateOnly? | | |
 | **Duration** | Value Object `Duration`? | | Laufzeit mit Einheit, siehe unten |
 | Utilization | int? | | Auslastung in % (0–100); nur relevant für Stunden-/Tagessatz |
-| RemotePercentage | int? | | 0–100 |
+| RemotePercentage | int? | | 0–100; gewichtet bei zwei Sätzen Remote- und Vor-Ort-Satz (SOL-17) |
 | Source | enum `LeadSource` | | |
 | LostReason | enum `LostReason`? | | nur bei Stage-Status `Lost`: `Price`, `Timing`, `OtherCandidate`, `ProjectCancelled`, `NoResponse`, `DeclinedByMe`, `Other` |
 | ClosedAt | DateTimeOffset? | | gesetzt beim Wechsel auf `Won` / `Lost`; beim Wiedereröffnen (Wechsel zurück auf eine offene Stage) werden `ClosedAt` und `LostReason` geleert |
@@ -132,8 +132,11 @@ erDiagram
 | Feld | Typ | Hinweis |
 |---|---|---|
 | Model | enum `PricingModel` | `Hourly` (**Default**), `Daily`, `FixedPrice`, `Retainer` |
-| Amount | decimal(12,2) | Bedeutung abhängig vom Modell (siehe Tabelle) |
+| Amount | decimal(12,2) | Bedeutung abhängig vom Modell (siehe Tabelle); mit `OnSiteAmount` der Remote-Satz |
 | Currency | string(3) | ISO 4217, Default `EUR` |
+| OnSiteAmount | decimal(12,2)? | optionaler Vor-Ort-Satz (SOL-17), nur bei `Hourly` und `Daily`; `null` = ein Satz für alles |
+
+**Satz-Varianten (SOL-17):** Stunden- und Tagessätze können neben dem Remote-Satz (`Amount`) einen Vor-Ort-Satz (`OnSiteAmount`) tragen. Bewertet wird dann mit dem **Mischsatz** = `Amount` × `RemotePercentage`/100 + `OnSiteAmount` × (100 − `RemotePercentage`)/100; fehlt `RemotePercentage`, zählt die Anfrage als 100 % remote (nur `Amount`). Ohne `OnSiteAmount` ist der Mischsatz `Amount`, bestehende Anfragen behalten ihren Wert. Bei Festpreis und Retainer gibt es keinen Vor-Ort-Satz; beim Wechsel auf diese Modelle wird er verworfen (wie die Auslastung). Anzeige: „95 €/h remote · 110 €/h vor Ort“. Ein Vor-Ort-Satz ohne Betrag ist ein Validierungsfehler; Leeren des Betrags leert auch den Vor-Ort-Satz.
 
 | PricingModel | Bedeutung von `Amount` | Anzeige (Beispiel) |
 |---|---|---|
@@ -160,8 +163,8 @@ Umrechnung der Laufzeit in Arbeitstage bzw. Monate:
 
 | PricingModel | Formel | Fehlende Angaben |
 |---|---|---|
-| `Hourly` | Amount × `HoursPerDay` × Arbeitstage × Utilization/100 | Utilization fehlt → 100 %; Duration fehlt → `null` |
-| `Daily` | Amount × Arbeitstage × Utilization/100 | wie Hourly |
+| `Hourly` | Mischsatz × `HoursPerDay` × Arbeitstage × Utilization/100 | Utilization fehlt → 100 %; Duration fehlt → `null` |
+| `Daily` | Mischsatz × Arbeitstage × Utilization/100 | wie Hourly |
 | `FixedPrice` | Amount | unabhängig von der Laufzeit |
 | `Retainer` | Amount × Monate | Duration fehlt → Amount × `RetainerValuationMonths` |
 
@@ -248,7 +251,7 @@ Aus der Anreicherung übernommene Felder (ADR-016, SOL-45) erscheinen in der Tim
 - Maßgeblich ist die **aktuelle** Zuordnung (z. B. heutige Kontakte einer Organisation). Ein Eintrag, der direkt und über das Umfeld verknüpft ist, erscheint nur einmal (ohne „via“).
 - Die Timeline wird per Cursor geladen („Mehr laden“); Umsetzung und Konfiguration der sichtbaren Felder siehe ADR-006.
 
-**Audit-Felder, die in der Timeline erscheinen:** Stage, Pricing (Modell/Betrag), Duration, OrganizationId (Kontakt wechselt Firma), IsArchived. Alle übrigen Änderungen werden auditiert, aber in der Timeline nicht angezeigt.
+**Audit-Felder, die in der Timeline erscheinen:** Stage, Pricing (Modell/Betrag/Vor-Ort-Satz), Duration, OrganizationId (Kontakt wechselt Firma), IsArchived. Alle übrigen Änderungen werden auditiert, aber in der Timeline nicht angezeigt.
 
 ### 2.6 Domain Events
 | Event | Auslöser | Konsumenten |
@@ -298,7 +301,7 @@ Außer `Ctrl/Cmd + K` wirken die Kürzel nur außerhalb von Eingabefeldern und D
 | S4 | **Organisationen** | `/organizations` | analog S3, Filter nach Typ |
 | S5 | **Detailansicht** | `/contacts/{id}`, `/organizations/{id}`, `/opportunities/{id}` | Links Stammdaten (inline editierbar ab It. 4; ersetzt dort den Bearbeiten-Dialog; bei Anfragen Preis und Laufzeit als Gruppe mit Live-Wert, Wechsel auf „Verloren“ fragt den Absagegrund ab; Archivieren im Kopf; bei Kontakten im Menü ⋮ „Daten exportieren (DSGVO)“ und „Endgültig löschen (DSGVO)“, getrennt vom Archivieren), Tags als Chip-Eingabe, verknüpfte Objekte, offene Tasks, bei Organisationen die Karte „Anreicherung“ (9.3); rechts die Karte „Zusammenfassung“ (3.5) und darunter die Timeline mit Eingabe; `N` fokussiert die Eingabe |
 | S6 | **Einstellungen** | `/settings` | Stages (Reihenfolge, Name), Tags, Preis-Defaults (Modell, Währung, Stunden/Tag, Retainer-Bewertungszeitraum), API-Keys, Kalender-Feed (ICS-Abo der Tasks, SOL-6), Webhooks, Import, E-Mail (Microsoft-365-Postfach verbinden und trennen, Status und „Jetzt abgleichen“; bei abgelaufener Anmeldung Hinweis „pausiert“ und „Neu verbinden“, ADR-013), Nextcloud (Server-Adresse, Benutzername und App-Passwort; Status mit Anzahl der Kontakte im Adressbuch und der Aufgaben in der Liste, „Jetzt abgleichen“, „Zugangsdaten ändern“, „Verbindung trennen“ mit Hinweis, dass die Sammlungen in Nextcloud bleiben, ADR-014), Konto (Links zu Passwort, 2FA und Passkeys unter `/Account/Manage`, statisch gerendert) |
-| S7 | **Kennzahlen** | `/dashboard` | Dashboard (SOL-10) mit vier Kennzahlen; Zeitraum wählbar (letzte 3, 6 oder 12 Monate, gesamt; Default 12 Monate, gerechnet ab heute in `App__TimeZone`). **Win-Rate** = gewonnen / (gewonnen + verloren) der im Zeitraum abgeschlossenen Anfragen (nach `ClosedAt`); Absagen mit `LostReason = DeclinedByMe` zählen nicht als verloren und werden separat genannt. **Ø Stundensatz** der im Zeitraum eingegangenen Anfragen (nach `ReceivedOn`) mit Stunden- oder Tagessatz, Tagessatz ÷ `HoursPerDay` = €/h; zwei Werte: gewonnene Anfragen und alle Anfragen. **Pipeline-Wert** = Summe `EstimatedValue` der offenen Anfragen (heute, unabhängig vom Zeitraum), mit Anzahl offener Anfragen und davon ohne Wert. **MRR** = Summe der Monatsbeträge gewonnener Retainer, die heute laufen: ab `StartDate` (ohne: ab dem Tag des Gewinns) für `Duration` in Monaten (Tage/Wochen wie bei `EstimatedValue` auf Monate aufgerundet), ohne `Duration` unbefristet. Darunter ein Balkendiagramm **verlorene Anfragen nach Absagegrund** (im Zeitraum nach `ClosedAt` verloren, inklusive „Von mir abgelehnt“, ohne Grund als „Ohne Angabe“; absteigend nach Anzahl, je Balken Anzahl und Anteil). Archivierte Anfragen zählen nirgends; Beträge werden je Währung ausgewiesen, nicht umgerechnet; Durchschnitte kaufmännisch auf Cent gerundet |
+| S7 | **Kennzahlen** | `/dashboard` | Dashboard (SOL-10) mit vier Kennzahlen; Zeitraum wählbar (letzte 3, 6 oder 12 Monate, gesamt; Default 12 Monate, gerechnet ab heute in `App__TimeZone`). **Win-Rate** = gewonnen / (gewonnen + verloren) der im Zeitraum abgeschlossenen Anfragen (nach `ClosedAt`); Absagen mit `LostReason = DeclinedByMe` zählen nicht als verloren und werden separat genannt. **Ø Stundensatz** der im Zeitraum eingegangenen Anfragen (nach `ReceivedOn`) mit Stunden- oder Tagessatz, Tagessatz ÷ `HoursPerDay` = €/h, bei Vor-Ort-Satz der Mischsatz (SOL-17); zwei Werte: gewonnene Anfragen und alle Anfragen. **Pipeline-Wert** = Summe `EstimatedValue` der offenen Anfragen (heute, unabhängig vom Zeitraum), mit Anzahl offener Anfragen und davon ohne Wert. **MRR** = Summe der Monatsbeträge gewonnener Retainer, die heute laufen: ab `StartDate` (ohne: ab dem Tag des Gewinns) für `Duration` in Monaten (Tage/Wochen wie bei `EstimatedValue` auf Monate aufgerundet), ohne `Duration` unbefristet. Darunter ein Balkendiagramm **verlorene Anfragen nach Absagegrund** (im Zeitraum nach `ClosedAt` verloren, inklusive „Von mir abgelehnt“, ohne Grund als „Ohne Angabe“; absteigend nach Anzahl, je Balken Anzahl und Anteil). Archivierte Anfragen zählen nirgends; Beträge werden je Währung ausgewiesen, nicht umgerechnet; Durchschnitte kaufmännisch auf Cent gerundet |
 
 ### 3.4 Layout
 - Linke Navigation (einklappbar): Heute, Pipeline, Kennzahlen, Kontakte, Organisationen, Einstellungen
@@ -347,7 +350,7 @@ Format: **US-xx** · Story · Akzeptanzkriterien (AK) · Iteration
 **US-06 · Projektanfrage erfassen** · It. 2
 - AK1: Pflicht ist nur der Titel; Stage-Default ist die erste offene Stage.
 - AK2: Endkunde und Vermittler werden getrennt gewählt; nur Organisationen passenden Typs werden vorgeschlagen, alle anderen bleiben auswählbar.
-- AK3: Das Preismodell ist wählbar (Default: Stundensatz). Das Betragsfeld passt Label und Einheit dynamisch an („€/h“, „€/Tag“, „€ fix“, „€/Monat“); das Feld Auslastung erscheint nur bei Stunden- und Tagessatz.
+- AK3: Das Preismodell ist wählbar (Default: Stundensatz). Das Betragsfeld passt Label und Einheit dynamisch an („€/h“, „€/Tag“, „€ fix“, „€/Monat“); die Felder Auslastung und Vor-Ort-Satz (SOL-17) erscheinen nur bei Stunden- und Tagessatz.
 - AK4: Die Laufzeit wird als Zahl + Einheit (Tage/Wochen/Monate) erfasst oder bleibt leer („offen“).
 - AK5: Der geschätzte Wert (`EstimatedValue`) wird live angezeigt, sobald er berechenbar ist; bei Retainern zusätzlich der MRR.
 - AK6: Das Eingangsdatum ist beim Anlegen (Default heute) und später änderbar, damit nachträglich erfasste Anfragen richtig einsortiert werden; die Timeline zeigt es am Eintrag „Angelegt“, wenn es vom Erfassungstag abweicht (It. 6).
@@ -438,7 +441,7 @@ Basis: `/api/v1` · Auth: `X-Api-Key` · Format: JSON (camelCase, Enums als Name
 | POST | `/contacts` | Anlegen (typischer n8n-Lead-Eingang); `organizationName` nutzt eine bestehende Organisation gleichen Namens (case-insensitive) oder legt sie an; `organizationFromEmailDomain: true` ordnet ohne `organizationId`/`organizationName` die Organisation der E-Mail-Domain zu oder legt sie an und reichert sie an (9.6), die Antwort enthält dann zusätzlich `domainOrganization` (`id`, `name`, `created`, `isArchived`, `enrichment`: `NotRequested`, `Requested`, `NotConfigured`, `DailyLimitReached`) |
 | PATCH | `/contacts/{id}` | Teil-Update (JSON Merge Patch, RFC 7396: fehlendes Feld = unverändert, `null` = leeren) |
 | GET/POST/PATCH | `/organizations…` | analog |
-| GET/POST/PATCH | `/opportunities…` | analog, Liste zusätzlich mit `stageId`, sortiert nach `receivedOn`; `PATCH` mit `stageId` löst den Stage-Wechsel aus (Wechsel auf `Lost` verlangt `lostReason`); `receivedOn` (ISO-Datum) ist beim `POST` optional (Default heute) und im `PATCH` nicht leerbar |
+| GET/POST/PATCH | `/opportunities…` | analog, Liste zusätzlich mit `stageId`, sortiert nach `receivedOn`; `PATCH` mit `stageId` löst den Stage-Wechsel aus (Wechsel auf `Lost` verlangt `lostReason`); `receivedOn` (ISO-Datum) ist beim `POST` optional (Default heute) und im `PATCH` nicht leerbar; `onSiteAmount` ist der optionale Vor-Ort-Satz (SOL-17), `amount: null` im `PATCH` leert ihn mit |
 | POST | `/activities` | Activity erfassen (`type` Default `Note`, mindestens ein Bezug) |
 | GET/POST/PATCH | `/tasks` (`GET`/`PATCH` mit `/{id}`) | Tasks; `PATCH` mit `completed: true/false` erledigt bzw. öffnet wieder |
 | GET | `/stages` | Stages lesen |
@@ -680,7 +683,7 @@ Bewusst **nicht** vorgesehen: Scraping von LinkedIn-Profilen, da das gegen die N
 - [x] Repo öffentlich ab Iteration 1 oder erst ab MVP? → öffentlich ab Iteration 1
 - [x] Datenanreicherung: in der App (Hintergrundjob + LLM-API) oder ausgelagert in n8n? → in der App, erster Provider ein Foundry-Agent mit Websuche, Agent und Modell in Azure AI Foundry (EU) (SOL-3, ADR-016)
 - [x] KI-Zusammenfassung (SOL-14): welcher Provider? → ein Modell-Deployment (`Standard`, Germany West Central) im vorhandenen Foundry-Projekt, direkt aufgerufen ohne Agent und ohne Tools (ADR-017)
-- [x] Brauche ich Stundensatz-Varianten (z. B. Remote- vs. Vor-Ort-Satz) oder reicht ein Satz pro Anfrage? → im MVP ein Satz pro Anfrage; Varianten im Backlog (SOL-17)
+- [x] Brauche ich Stundensatz-Varianten (z. B. Remote- vs. Vor-Ort-Satz) oder reicht ein Satz pro Anfrage? → im MVP ein Satz pro Anfrage; seit SOL-17 optional ein Vor-Ort-Satz neben dem Remote-Satz, bewertet nach `RemotePercentage` (2.3)
 
 ## 11. Glossar
 | Begriff | Bedeutung |
@@ -745,3 +748,4 @@ Bewusst **nicht** vorgesehen: Scraping von LinkedIn-Profilen, da das gegen die N
 | 1.24 | 2026-12-07 | DSGVO-Auskunft um die Herkunft angereicherter Daten erweitert (SOL-5): Abschnitt `enrichments` (US-19, 9.4) |
 | 1.25 | 2026-12-07 | Minor-Version steigt mit jedem Merge nach `main`, automatischer Tag in `docker.yml` (ADR-015, Nachtrag; 7.6) |
 | 1.26 | 2026-12-08 | KI-Zusammenfassung der Activities in der Detailansicht (SOL-14, ADR-017): neuer Abschnitt 3.5, Entität `ActivitySummary` (2.4), Karte in S5, Kap. 10 |
+| 1.27 | 2026-12-09 | Satz-Varianten (SOL-17): optionaler Vor-Ort-Satz `Pricing.OnSiteAmount` bei Stunden-/Tagessatz, `EstimatedValue` und Ø Stundensatz mit Mischsatz nach `RemotePercentage` (2.3, S7, US-06 AK3, 2.5, 5, 10) |

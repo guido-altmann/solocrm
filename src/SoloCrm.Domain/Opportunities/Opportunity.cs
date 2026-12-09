@@ -60,6 +60,7 @@ public sealed class Opportunity : ArchivableEntity, IAuditable, IHasExtraFields
     /// <summary>Utilization in percent (0–100); only relevant for hourly and daily rates.</summary>
     public int? Utilization { get; private set; }
 
+    /// <summary>Remote share in percent (0–100); weights the remote and on-site rate of <see cref="Pricing"/> (SOL-17).</summary>
     public int? RemotePercentage { get; private set; }
 
     public LeadSource? Source { get; private set; }
@@ -163,7 +164,7 @@ public sealed class Opportunity : ArchivableEntity, IAuditable, IHasExtraFields
     }
 
     public decimal? EstimatedValue(ValuationSettings settings) =>
-        OpportunityValuation.EstimatedValue(Pricing, Duration, Utilization, settings);
+        OpportunityValuation.EstimatedValue(Pricing, Duration, Utilization, RemotePercentage, settings);
 
     public decimal? MonthlyRecurringValue() => OpportunityValuation.MonthlyRecurringValue(Pricing);
 

@@ -21,6 +21,7 @@ public static class TimelineAuditFilter
         StageField,
         PricingPrefix + nameof(Pricing.Model),
         PricingPrefix + nameof(Pricing.Amount),
+        PricingPrefix + nameof(Pricing.OnSiteAmount),
         PricingPrefix + nameof(Pricing.Currency),
         DurationPrefix + nameof(Duration.Value),
         DurationPrefix + nameof(Duration.Unit),
@@ -35,7 +36,10 @@ public static class TimelineAuditFilter
         changes.Any(c => c.Field.StartsWith(PricingPrefix, StringComparison.Ordinal)
             || c.Field.StartsWith(DurationPrefix, StringComparison.Ordinal));
 
-    /// <summary>„95 €/h“; „–“ without pricing. Falls back to the raw amount if the state is incomplete.</summary>
+    /// <summary>
+    /// „95 €/h“ or „95 €/h remote · 110 €/h vor Ort“; „–“ without pricing. Falls back to the raw amount if the state is
+    /// incomplete; an unreadable on-site amount is left out.
+    /// </summary>
     public static string FormatPricing(IReadOnlyDictionary<string, string?> state)
     {
         var amount = state.GetValueOrDefault(PricingPrefix + nameof(Pricing.Amount));
@@ -52,11 +56,20 @@ public static class TimelineAuditFilter
             && currency is not null
             && Currency.IsValid(currency))
         {
-            return Pricing.Create(pricingModel, value, currency).ToDisplayString();
+            return Pricing.Create(pricingModel, value, currency, OnSiteAmountOf(state, pricingModel)).ToDisplayString();
         }
 
         return amount;
     }
+
+    private static decimal? OnSiteAmountOf(IReadOnlyDictionary<string, string?> state, PricingModel model) =>
+        Pricing.SupportsOnSiteAmount(model)
+        && decimal.TryParse(
+            state.GetValueOrDefault(PricingPrefix + nameof(Pricing.OnSiteAmount)), NumberStyles.Number, CultureInfo.InvariantCulture, out var value)
+        && value is > 0 and <= Pricing.MaxAmount
+        && decimal.Round(value, 2) == value
+            ? value
+            : null;
 
     /// <summary>„6 Monate“; „offen“ without duration.</summary>
     public static string FormatDuration(IReadOnlyDictionary<string, string?> state)

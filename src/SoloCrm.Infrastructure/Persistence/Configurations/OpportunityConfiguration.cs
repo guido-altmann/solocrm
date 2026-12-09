@@ -13,6 +13,7 @@ internal sealed class OpportunityConfiguration : IEntityTypeConfiguration<Opport
             t.HasCheckConstraint("ck_opportunities_utilization", "utilization BETWEEN 0 AND 100");
             t.HasCheckConstraint("ck_opportunities_remote_percentage", "remote_percentage BETWEEN 0 AND 100");
             t.HasCheckConstraint("ck_opportunities_pricing_amount", "pricing_amount > 0");
+            t.HasCheckConstraint("ck_opportunities_pricing_on_site_amount", "pricing_on_site_amount > 0");
             t.HasCheckConstraint("ck_opportunities_duration_value", "duration_value > 0");
         });
 
@@ -26,6 +27,7 @@ internal sealed class OpportunityConfiguration : IEntityTypeConfiguration<Opport
         {
             pricing.Property(p => p.Model).HasConversion<string>().HasMaxLength(20);
             pricing.Property(p => p.Amount).HasPrecision(12, 2);
+            pricing.Property(p => p.OnSiteAmount).HasPrecision(12, 2);
             pricing.Property(p => p.Currency).HasMaxLength(3);
         });
 
