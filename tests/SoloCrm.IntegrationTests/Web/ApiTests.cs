@@ -369,6 +369,31 @@ public sealed class ApiTests(PostgresFixture postgres) : IClassFixture<PostgresF
     }
 
     [Fact]
+    public async Task PatchOpportunity_OnSiteAmount_KeptChangedOrClearedWithAmount()
+    {
+        var client = CreateClient();
+        var created = await client.PostAsJsonAsync("/api/v1/opportunities",
+            new { title = "Migration", pricingModel = "Hourly", amount = 100, onSiteAmount = 120, remotePercentage = 50, durationValue = 10, durationUnit = "Days" }, Ct);
+        created.StatusCode.Should().Be(HttpStatusCode.Created);
+        var id = (await ReadAsync(created)).GetProperty("id").GetGuid();
+
+        var kept = await ReadAsync(await PatchAsync(client, $"/api/v1/opportunities/{id}", "{\"amount\":105}"));
+        var changed = await ReadAsync(await PatchAsync(client, $"/api/v1/opportunities/{id}", "{\"onSiteAmount\":125}"));
+        var fixedPrice = await ReadAsync(await PatchAsync(client, $"/api/v1/opportunities/{id}", "{\"pricingModel\":\"FixedPrice\"}"));
+        await PatchAsync(client, $"/api/v1/opportunities/{id}", "{\"pricingModel\":\"Hourly\",\"onSiteAmount\":120}");
+        var cleared = await PatchAsync(client, $"/api/v1/opportunities/{id}", "{\"amount\":null}");
+
+        kept.GetProperty("onSiteAmount").GetDecimal().Should().Be(120m);
+        kept.GetProperty("estimatedValue").GetDecimal().Should().Be(112.5m * 8 * 10);
+        changed.GetProperty("onSiteAmount").GetDecimal().Should().Be(125m);
+        fixedPrice.GetProperty("onSiteAmount").ValueKind.Should().Be(JsonValueKind.Null, "fixed prices have no on-site rate");
+        cleared.StatusCode.Should().Be(HttpStatusCode.OK);
+        var clearedBody = await ReadAsync(cleared);
+        clearedBody.GetProperty("amount").ValueKind.Should().Be(JsonValueKind.Null);
+        clearedBody.GetProperty("onSiteAmount").ValueKind.Should().Be(JsonValueKind.Null);
+    }
+
+    [Fact]
     public async Task Tasks_CreateCompleteAndReopen_ViaPatch()
     {
         var client = CreateClient();

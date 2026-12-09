@@ -70,8 +70,14 @@ public sealed record Pricing
     /// The rate the valuation works with: <see cref="Amount"/>, or with an <see cref="OnSiteAmount"/> the blend of
     /// both weighted by <paramref name="remotePercentage"/> (missing counts as 100 % remote).
     /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="remotePercentage"/> not between 0 and 100.</exception>
     public decimal BlendedAmount(int? remotePercentage)
     {
+        if (remotePercentage is < 0 or > FullRemote)
+        {
+            throw new ArgumentOutOfRangeException(nameof(remotePercentage), remotePercentage, "The remote share must be between 0 and 100.");
+        }
+
         if (OnSiteAmount is not { } onSite)
         {
             return Amount;

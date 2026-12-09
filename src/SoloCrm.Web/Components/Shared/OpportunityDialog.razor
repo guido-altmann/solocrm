@@ -229,40 +229,31 @@
 
     private bool UsesUtilization => Opportunity.UsesUtilization(_pricingModel);
 
-    private bool SupportsOnSiteAmount => Pricing.SupportsOnSiteAmount(_pricingModel);
+    private PricingDraft Draft => new(_pricingModel, _amount, _currency, _onSiteAmount);
 
-    /// <summary>With an on-site rate the amount is the remote rate (SOL-17).</summary>
-    private string AmountLabel => SupportsOnSiteAmount && _onSiteAmount is not null
-        ? $"{Labels.AmountLabel(_pricingModel)} remote"
-        : Labels.AmountLabel(_pricingModel);
+    private bool SupportsOnSiteAmount => Draft.SupportsOnSiteAmount;
 
-    /// <summary>The on-site rate as sent on saving: only for models that have one.</summary>
-    private decimal? OnSiteAmount => SupportsOnSiteAmount ? _onSiteAmount : null;
+    private string AmountLabel => Draft.AmountLabel;
 
-    private Pricing? CurrentPricing =>
-        IsValidAmount(_amount) && Currency.IsValid(_currency) && (OnSiteAmount is null || IsValidAmount(OnSiteAmount))
-            ? Pricing.Create(_pricingModel, _amount!.Value, _currency, OnSiteAmount)
-            : null;
-
-    private static bool IsValidAmount(decimal? amount) =>
-        amount is { } value && value > 0 && value <= Pricing.MaxAmount && decimal.Round(value, 2) == value;
+    private Pricing? CurrentPricing => Draft.ToPricing();
 
     private Duration? CurrentDuration =>
         _durationValue is >= 1 and <= Duration.MaxValue ? Duration.Create(_durationValue.Value, _durationUnit) : null;
 
-    /// <summary>Calculated live with the same domain service as everywhere else (US-06 AK5).</summary>
+    /// <summary>
+    /// Calculated live with the same domain service as everywhere else (US-06 AK5); hidden while utilization or remote
+    /// share are out of range, as saving would fail.
+    /// </summary>
     private decimal? EstimatedValue =>
-        _defaults is null || (UsesUtilization && _utilization is < 0 or > 100)
+        _defaults is null || (UsesUtilization && _utilization is < 0 or > 100) || _remotePercentage is < 0 or > 100
             ? null
             : OpportunityValuation.EstimatedValue(
-                CurrentPricing, CurrentDuration, UsesUtilization ? _utilization : null, ValidRemotePercentage, _defaults.Valuation);
-
-    private int? ValidRemotePercentage => _remotePercentage is >= 0 and <= 100 ? _remotePercentage : null;
+                CurrentPricing, CurrentDuration, UsesUtilization ? _utilization : null, _remotePercentage, _defaults.Valuation);
 
     private decimal? MonthlyRecurringValue => OpportunityValuation.MonthlyRecurringValue(CurrentPricing);
 
     private string? ValuationHint => CurrentPricing is null
-        ? "Für den geschätzten Wert fehlt der Betrag."
+        ? Draft.MissingPricingHint
         : "Für den geschätzten Wert fehlt die Laufzeit.";
 
     protected override async Task OnInitializedAsync()
@@ -345,13 +336,13 @@
                         new UpdateOpportunity.Command(existing.Id, _title, _stageId ?? Guid.Empty,
                             SelectedStageStatus == StageStatus.Lost ? _lostReason : null,
                             _client?.Id, _agency?.Id, _contact?.Id, _pricingModel, _amount, currency, startDate,
-                            _durationValue, durationUnit, utilization, _remotePercentage, _source, receivedOn, OnSiteAmount),
+                            _durationValue, durationUnit, utilization, _remotePercentage, _source, receivedOn, Draft.OnSiteAmountToSave),
                         CancellationToken.None))
                     .Match(r => Result<Guid>.Success(r.Id), Result<Guid>.Failure)
                 : (await CreateHandler.Handle(
                         new CreateOpportunity.Command(_title, _stageId, _client?.Id, _agency?.Id, _contact?.Id,
                             _pricingModel, _amount, currency, startDate, _durationValue, durationUnit, utilization,
-                            _remotePercentage, _source, receivedOn, OnSiteAmount),
+                            _remotePercentage, _source, receivedOn, Draft.OnSiteAmountToSave),
                         CancellationToken.None))
                     .Match(r => Result<Guid>.Success(r.Id), Result<Guid>.Failure);
 

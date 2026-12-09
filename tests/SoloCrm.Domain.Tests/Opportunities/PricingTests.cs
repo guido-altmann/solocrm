@@ -101,6 +101,16 @@ public sealed class PricingTests
         Pricing.Create(PricingModel.Hourly, 95m, onSiteAmount: 115m).BlendedAmount(remotePercentage).Should().Be(expected);
     }
 
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(101)]
+    public void BlendedAmount_RemotePercentageOutOfRange_Throws(int remotePercentage)
+    {
+        var act = () => Pricing.Create(PricingModel.Hourly, 95m, onSiteAmount: 115m).BlendedAmount(remotePercentage);
+
+        act.Should().Throw<ArgumentOutOfRangeException>();
+    }
+
     [Fact]
     public void BlendedAmount_WithoutOnSiteAmount_ReturnsAmount()
     {
