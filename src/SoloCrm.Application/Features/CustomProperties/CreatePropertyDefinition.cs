@@ -6,8 +6,8 @@ using SoloCrm.Domain.CustomProperties;
 namespace SoloCrm.Application.Features.CustomProperties;
 
 /// <summary>
-/// Defines a custom property at the end of its entity type's order (SPEC 2.7). The key is derived from the label and
-/// stays fixed, like the type.
+/// Defines a custom property at the end of its entity type's order (SPEC 2.7). The key is derived from the label, avoids
+/// the keys of other definitions and of stored values, and stays fixed, like the type.
 /// </summary>
 public static class CreatePropertyDefinition
 {
@@ -56,9 +56,11 @@ public static class CreatePropertyDefinition
                 return CustomPropertyErrors.DuplicateLabel;
             }
 
+            // Values stored without a definition (left by the migration, SPEC 2.7) must not resurface under the new key.
+            var storedKeys = await db.StoredCustomPropertyKeys(command.EntityType).ToListAsync(cancellationToken);
             var definition = PropertyDefinition.Create(
                 command.EntityType,
-                PropertyKey.FromLabel(label, existing.Select(e => e.Key)),
+                PropertyKey.FromLabel(label, [.. existing.Select(e => e.Key), .. storedKeys]),
                 label,
                 command.Type,
                 command.Type == PropertyType.Select ? command.Options : null,

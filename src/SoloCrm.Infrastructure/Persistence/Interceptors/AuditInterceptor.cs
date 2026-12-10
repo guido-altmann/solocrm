@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Diagnostics;
@@ -211,8 +213,11 @@ public sealed class AuditInterceptor(TimeProvider timeProvider) : SaveChangesInt
         }
     }
 
-    /// <summary>Defaults that carry no information on creation (e.g. <c>IsArchived = false</c>, no custom properties).</summary>
-    private static bool IsDefaultNoise(string value) => value is "false" or "{}";
+    /// <summary>Defaults that carry no information on creation (e.g. <c>IsArchived = false</c>, no custom properties, no options).</summary>
+    private static bool IsDefaultNoise(string value) => value is "false" or "{}" or "[]";
+
+    /// <summary>Lists such as select options as a JSON array; umlauts stay readable (the value is stored, never embedded raw in HTML).</summary>
+    private static readonly JsonSerializerOptions ListOptions = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private static string? Format(object? value) => value switch
     {
@@ -225,6 +230,7 @@ public sealed class AuditInterceptor(TimeProvider timeProvider) : SaveChangesInt
         Enum e => e.ToString(),
         IReadOnlyDictionary<string, PropertyValue> customProperties => JsonColumn.WriteCustomProperties(
             new SortedDictionary<string, PropertyValue>(customProperties.ToDictionary(), StringComparer.Ordinal)),
+        IEnumerable<string> list => JsonSerializer.Serialize(list, ListOptions),
         IFormattable f => f.ToString(null, CultureInfo.InvariantCulture),
         _ => value.ToString(),
     };

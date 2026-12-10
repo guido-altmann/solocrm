@@ -230,7 +230,6 @@ public static class ExportContactData
                 enrichments);
         }
 
-        /// <summary>Only accepted suggestions: rejected or open ones were never applied to the record.</summary>
         /// <summary>The filled custom properties in the order of their definitions, then those without definition by key.</summary>
         private static async Task<IReadOnlyList<CustomPropertyData>> LoadCustomPropertiesAsync(
             ICrmDbContext db, IReadOnlyDictionary<string, PropertyValue> values, CancellationToken cancellationToken)
@@ -265,6 +264,7 @@ public static class ExportContactData
             _ => true,
         };
 
+        /// <summary>Only accepted suggestions: rejected or open ones were never applied to the record.</summary>
         private static async Task<List<EnrichmentData>> LoadEnrichmentsAsync(
             ICrmDbContext db, Guid? organizationId, CancellationToken cancellationToken)
         {

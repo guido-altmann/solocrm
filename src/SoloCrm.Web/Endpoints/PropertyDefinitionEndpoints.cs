@@ -24,7 +24,10 @@ internal static class PropertyDefinitionEndpoints
         PropertyEntityType? type = null;
         if (!string.IsNullOrWhiteSpace(entityType))
         {
-            if (!Enum.TryParse<PropertyEntityType>(entityType, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed))
+            // Names only: Enum.TryParse would also accept numbers such as "1".
+            var name = Enum.GetNames<PropertyEntityType>()
+                .FirstOrDefault(n => string.Equals(n, entityType.Trim(), StringComparison.OrdinalIgnoreCase));
+            if (name is null)
             {
                 return ApiResults.ValidationProblem(new Dictionary<string, string[]>
                 {
@@ -32,7 +35,7 @@ internal static class PropertyDefinitionEndpoints
                 });
             }
 
-            type = parsed;
+            type = Enum.Parse<PropertyEntityType>(name);
         }
 
         var result = await getDefinitions.Handle(new GetPropertyDefinitions.Query(type), cancellationToken);

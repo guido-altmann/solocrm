@@ -189,6 +189,7 @@ public sealed class ApiCustomPropertyTests(PostgresFixture postgres) : IClassFix
         var contacts = await ReadAsync(await client.GetAsync("/api/v1/property-definitions?entityType=contact", Ct));
         var all = await ReadAsync(await client.GetAsync("/api/v1/property-definitions", Ct));
         var invalid = await client.GetAsync("/api/v1/property-definitions?entityType=Task", Ct);
+        var numeric = await client.GetAsync("/api/v1/property-definitions?entityType=1", Ct);
 
         contacts.EnumerateArray().Select(d => d.GetProperty("key").GetString()).Should().Equal("HubSpotRecordId", "stufe", "budget", "newsletter");
         contacts[1].GetProperty("type").GetString().Should().Be("Select");
@@ -196,6 +197,7 @@ public sealed class ApiCustomPropertyTests(PostgresFixture postgres) : IClassFix
         contacts[0].GetProperty("isSystem").GetBoolean().Should().BeTrue();
         all.GetArrayLength().Should().Be(11);
         invalid.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        numeric.StatusCode.Should().Be(HttpStatusCode.BadRequest, "only the names are documented");
     }
 
     [Fact]

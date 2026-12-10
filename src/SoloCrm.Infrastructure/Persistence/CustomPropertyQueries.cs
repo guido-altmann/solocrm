@@ -33,6 +33,14 @@ internal static class CustomPropertyQueries
         };
     }
 
+    public static IQueryable<string> StoredKeys(DbContext context, PropertyEntityType entityType) =>
+        entityType switch
+        {
+            PropertyEntityType.Contact => context.Database.SqlQuery<string>($"""SELECT DISTINCT jsonb_object_keys(custom_properties) AS "Value" FROM contacts"""),
+            PropertyEntityType.Organization => context.Database.SqlQuery<string>($"""SELECT DISTINCT jsonb_object_keys(custom_properties) AS "Value" FROM organizations"""),
+            _ => context.Database.SqlQuery<string>($"""SELECT DISTINCT jsonb_object_keys(custom_properties) AS "Value" FROM opportunities"""),
+        };
+
     private static IQueryable<Guid> Contained(DatabaseFacade database, PropertyEntityType entityType, string json) =>
         entityType switch
         {

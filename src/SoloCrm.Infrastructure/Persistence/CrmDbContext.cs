@@ -83,6 +83,9 @@ public class CrmDbContext(DbContextOptions options)
     public IQueryable<Guid> RecordIdsWithCustomProperty(PropertyEntityType entityType, CustomPropertyCondition condition) =>
         CustomPropertyQueries.RecordIds(this, entityType, condition);
 
+    public IQueryable<string> StoredCustomPropertyKeys(PropertyEntityType entityType) =>
+        CustomPropertyQueries.StoredKeys(this, entityType);
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);

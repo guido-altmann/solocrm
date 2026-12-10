@@ -240,6 +240,88 @@ public sealed class PropertyDefinitionHandlerTests(PostgresFixture postgres) : H
             "HubSpotRecordId", "LegalForm", "RegisterCourt", "RegisterNumber", "ManagingDirectors", "VatId", "HubSpotRecordId");
     }
 
+    [Fact]
+    public async Task Create_KeyOfStoredValueWithoutDefinition_AppendsSuffix()
+    {
+        var contact = await CreateContactWithAsync("HubSpotRecordId", "1");
+        await using (var db = OpenDb())
+        {
+            await db.Database.ExecuteSqlAsync(
+                $$"""UPDATE contacts SET custom_properties = custom_properties || '{"industry": "IT"}'::jsonb WHERE id = {{contact}}""", Ct);
+        }
+
+        var result = await CreateAsync(PropertyEntityType.Contact, "Industry", PropertyType.Number);
+
+        result.Value.Key.Should().Be("industry2", "the undefined value must not resurface under the new number property");
+    }
+
+    [Fact]
+    public async Task Create_SelectProperty_AuditsOptionsAsJson()
+    {
+        var id = (await CreateAsync(PropertyEntityType.Contact, "Größe", PropertyType.Select, ["Groß", "Klein"])).Value.Id;
+
+        await using var db = OpenDb();
+        var entry = await db.AuditEntries.SingleAsync(e => e.EntityId == id, Ct);
+        entry.Changes.Should().ContainSingle(c => c.Field == "Options").Which.New.Should().Be("""["Groß","Klein"]""");
+    }
+
+    [Fact]
+    public async Task Update_RenamedOption_AuditsOldAndNewOptions()
+    {
+        var id = (await CreateAsync(PropertyEntityType.Contact, "Stufe", PropertyType.Select, ["A", "B"])).Value.Id;
+
+        await SendAsync<UpdatePropertyDefinition.Command, UpdatePropertyDefinition.Result>(
+            new(id, "Stufe", [new("A", "C"), new("B", "B")]));
+
+        await using var db = OpenDb();
+        var entry = await db.AuditEntries.SingleAsync(e => e.EntityId == id && e.Action == AuditAction.Updated, Ct);
+        entry.Changes.Should().ContainSingle(c => c.Field == "Options")
+            .Which.Should().Match<AuditChange>(c => c.Old == """["A","B"]""" && c.New == """["C","B"]""");
+    }
+
+    [Fact]
+    public async Task Get_UndefinedEntityType_ReturnsValidationError()
+    {
+        var result = await QueryAsync<GetPropertyDefinitions.Query, GetPropertyDefinitions.Result>(new((PropertyEntityType)99));
+
+        result.Error.Should().BeOfType<ValidationError>().Which.Errors.Should().ContainKey("EntityType");
+    }
+
+    [Fact]
+    public async Task Usage_EmptyId_ReturnsValidationError()
+    {
+        var result = await QueryAsync<GetPropertyDefinitionUsage.Query, GetPropertyDefinitionUsage.Result>(new(Guid.Empty));
+
+        result.Error.Should().BeOfType<ValidationError>().Which.Errors.Should().ContainKey("Id");
+    }
+
+    [Fact]
+    public async Task Usage_UnknownId_ReturnsNotFound()
+    {
+        var result = await QueryAsync<GetPropertyDefinitionUsage.Query, GetPropertyDefinitionUsage.Result>(new(Guid.CreateVersion7()));
+
+        result.Error.Should().Be(CustomPropertyErrors.NotFound);
+    }
+
+    [Fact]
+    public async Task Reorder_InvalidCommand_ReturnsValidationError()
+    {
+        var result = await SendAsync<ReorderPropertyDefinitions.Command, ReorderPropertyDefinitions.Result>(
+            new((PropertyEntityType)99, null!));
+
+        var errors = result.Error.Should().BeOfType<ValidationError>().Which.Errors;
+        errors.Should().ContainKey("EntityType");
+        errors.Should().ContainKey("OrderedIds");
+    }
+
+    [Fact]
+    public async Task Delete_EmptyId_ReturnsValidationError()
+    {
+        var result = await SendAsync<DeletePropertyDefinition.Command, DeletePropertyDefinition.Result>(new(Guid.Empty));
+
+        result.Error.Should().BeOfType<ValidationError>().Which.Errors.Should().ContainKey("Id");
+    }
+
     private Task<Result<CreatePropertyDefinition.Result>> CreateAsync(
         PropertyEntityType entityType, string? label, PropertyType type, IReadOnlyList<string>? options = null) =>
         SendAsync<CreatePropertyDefinition.Command, CreatePropertyDefinition.Result>(new(entityType, label, type, options));

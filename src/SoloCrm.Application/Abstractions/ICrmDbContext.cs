@@ -86,6 +86,12 @@ public interface ICrmDbContext : IAsyncDisposable, IDisposable
     /// </summary>
     IQueryable<Guid> RecordIdsWithCustomProperty(PropertyEntityType entityType, CustomPropertyCondition condition);
 
+    /// <summary>
+    /// The distinct keys stored in the custom properties of <paramref name="entityType"/>'s records (archived included),
+    /// defined or not (SPEC 2.7).
+    /// </summary>
+    IQueryable<string> StoredCustomPropertyKeys(PropertyEntityType entityType);
+
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
 

@@ -97,6 +97,24 @@ public sealed class CustomPropertyValueHandlerTests(PostgresFixture postgres) : 
     }
 
     [Fact]
+    public async Task Set_InvalidCommand_ReturnsValidationError()
+    {
+        var result = await SendAsync<SetCustomProperties.Command, SetCustomProperties.Result>(
+            new((PropertyEntityType)99, Guid.Empty, null!));
+
+        var errors = result.Error.Should().BeOfType<ValidationError>().Which.Errors;
+        errors.Should().ContainKeys("EntityType", "RecordId", "Values");
+    }
+
+    [Fact]
+    public async Task Get_InvalidQuery_ReturnsValidationError()
+    {
+        var result = await QueryAsync<GetCustomProperties.Query, GetCustomProperties.Result>(new((PropertyEntityType)99, Guid.Empty));
+
+        result.Error.Should().BeOfType<ValidationError>().Which.Errors.Should().ContainKeys("EntityType", "RecordId");
+    }
+
+    [Fact]
     public async Task Get_UnknownRecord_ReturnsRecordNotFound()
     {
         var result = await QueryAsync<GetCustomProperties.Query, GetCustomProperties.Result>(
