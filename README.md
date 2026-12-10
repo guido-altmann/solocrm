@@ -11,8 +11,10 @@ Schlankes, selbst gehostetes CRM für Freelancer und Einzelunternehmer: Kontakte
 
 ## Funktionen
 - **Kontakte und Organisationen** mit Typ (Endkunde, Vermittler, Partner), Anschrift, Telefon, E-Mail, Tags, Archivierung und CSV-Import (Vorlagen für HubSpot-Exporte); beim Anlegen eines Kontakts lässt sich die Organisation aus der E-Mail-Domain erzeugen
-- **Projektanfragen** mit Preismodell (Stunden-/Tagessatz, Festpreis, Retainer), Laufzeit, live berechnetem Wert und Eingangsdatum für nachträglich erfasste Anfragen; **Pipeline** per Drag & Drop mit Summen je Phase
+- **Eigene Felder** für Kontakte, Organisationen und Anfragen: typisiert (Text, mehrzeiliger Text, Zahl, Datum, Checkbox, Auswahl, URL), in den Einstellungen definiert, in der Detailansicht bearbeitet, als Filter in den Listen, durchsuchbar und über die REST-API verfügbar
+- **Projektanfragen** mit Preismodell (Stunden-/Tagessatz, optional mit eigenem Vor-Ort-Satz, Festpreis, Retainer), Laufzeit, live berechnetem Wert und Eingangsdatum für nachträglich erfasste Anfragen; **Pipeline** per Drag & Drop mit Summen je Phase
 - **Timeline** je Kontakt, Organisation und Anfrage: Notizen, Anrufe, Meetings, E-Mails, Bewerbungen, Aufgaben und lesbare Änderungen; Ansicht **Heute** mit fälligen Aufgaben und eingeschlafenen Anfragen
+- **KI-Zusammenfassung** der Aktivitäten oberhalb der Timeline, zur Vorbereitung auf ein Gespräch; wird neu erzeugt, sobald Aktivitäten dazugekommen sind (Modell-Deployment in Azure AI Foundry, Germany West Central, ohne Tools und ohne Speicherung beim Dienst)
 - **Kennzahlen:** Dashboard mit Win-Rate, durchschnittlichem Stundensatz, Pipeline-Wert und MRR laufender Retainer sowie verlorenen Anfragen nach Absagegrund
 - **E-Mail-Logging:** Mails mit bekannten Kontakten oder Organisationen landen über Microsoft Graph (nur lesend) automatisch in der Timeline, Zitate und Signaturen werden entfernt
 - **Datenanreicherung:** Organisationen werden per Knopfdruck mit öffentlichen Daten ergänzt (Adresse, Rechtsform, Register, Geschäftsführung, Firmenprofil). Die Ergebnisse kommen als Vorschläge mit Quelle und werden feldweise übernommen oder verworfen
@@ -29,9 +31,13 @@ Seitdem wird in Jira (Projekt `SOL`, Kanban) weitergearbeitet. Umgesetzt sind bi
 - **Kalender-Feed und Nextcloud-Sync** für Aufgaben und Kontakte ([ADR-014](docs/adr/0014-nextcloud-sync-carddav-caldav.md))
 - **Datenanreicherung** von Organisationen über einen Foundry-Agenten, inklusive Organisation aus der E-Mail-Domain und Herkunftsnachweis in der DSGVO-Auskunft ([ADR-016](docs/adr/0016-datenanreicherung-in-der-app.md), [Einrichtung](docs/foundry-einrichtung.md))
 - **Dashboard „Kennzahlen“**
+- **KI-Zusammenfassung** der Aktivitäten in den Detailansichten ([ADR-017](docs/adr/0017-ki-zusammenfassung-von-aktivitaeten.md), [Einrichtung](docs/foundry-einrichtung.md#ki-zusammenfassung-der-aktivitäten-adr-017))
+- **Eigene Felder** mit Definitionen und typisierten Werten, inklusive Listenfiltern, Suche, REST-API und DSGVO-Auskunft ([ADR-018](docs/adr/0018-eigene-felder-definitionen-und-jsonb.md))
+- **Vor-Ort-Satz** neben dem Remote-Satz bei Anfragen; Wert und Kennzahlen rechnen mit dem nach Remote-Anteil gewichteten Mischsatz
+- **Einstellungen** in Tabs gegliedert
 - **Härtung** (Kontosperre, Passwortregeln, Cookies, Security-Header, Limits) und die Versionsanzeige im Drawer ([ADR-015](docs/adr/0015-versionierung-gitversion.md)); das Upgrade auf .NET 11
 
-Offene Ideen (z. B. Anreicherung von Kontakten) stehen im [Backlog](https://guido-altmann-team.atlassian.net/browse/SOL) und in der [Spezifikation](docs/SPEC.md#8-iterationsplan).
+Offene Ideen (z. B. Anreicherung von Kontakten, Pflichtfelder und Mehrfachauswahl bei eigenen Feldern) stehen im [Backlog](https://guido-altmann-team.atlassian.net/browse/SOL) und in der [Spezifikation](docs/SPEC.md#8-iterationsplan).
 
 ![Endgültig löschen (DSGVO): der Dialog nennt die Folgen und verlangt den Namen des Kontakts](docs/images/contact-erasure.png)
 
@@ -75,7 +81,7 @@ dotnet watch --project src/SoloCrm.Web
 ```
 
 ## Versionierung
-Die Version wird beim Build von [GitVersion](https://gitversion.net) aus den Git-Tags (`1.11.0`, ohne Präfix) berechnet und im Drawer angezeigt. Dafür braucht der Checkout die volle Historie mit Tags (`git fetch --tags`). Der Docker-Build hat kein `.git`; CI übergibt die Version als `--build-arg APP_VERSION=…` (ohne Argument: `dev`). Konfiguration: `GitVersion.yml`.
+Die Version wird beim Build von [GitVersion](https://gitversion.net) aus den Git-Tags (`1.11.0`, ohne Präfix) berechnet und im Drawer angezeigt. Jeder Merge auf `main`, der CI besteht, erhöht die Minor-Version: Der Workflow *Docker* setzt den Tag auf den getesteten Commit und baut das Image mit genau dieser Version. Für die Berechnung braucht der Checkout die volle Historie mit Tags (`git fetch --tags`). Der Docker-Build hat kein `.git`; CI übergibt die Version als `--build-arg APP_VERSION=…` (ohne Argument: `dev`). Konfiguration: `GitVersion.yml`.
 
 ## Tests
 ```bash
