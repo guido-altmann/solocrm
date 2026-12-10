@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Time.Testing;
 using Npgsql;
 using SoloCrm.Domain.Common;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Infrastructure.Persistence;
 using SoloCrm.Infrastructure.Persistence.Interceptors;
 
@@ -41,7 +42,7 @@ public sealed class ProbeDbContext(DbContextOptions options) : CrmDbContext(opti
     }
 }
 
-public sealed class Probe : ArchivableEntity, IAuditable, IHasExtraFields
+public sealed class Probe : ArchivableEntity, IAuditable, IHasCustomProperties
 {
     public Probe(string name, int? size = null)
     {
@@ -53,7 +54,7 @@ public sealed class Probe : ArchivableEntity, IAuditable, IHasExtraFields
 
     public int? Size { get; private set; }
 
-    public IReadOnlyDictionary<string, string> ExtraFields { get; private set; } = new Dictionary<string, string>();
+    public IReadOnlyDictionary<string, PropertyValue> CustomProperties { get; private set; } = CustomPropertyValues.Empty;
 
     public void Change(string name, int? size)
     {
@@ -61,8 +62,11 @@ public sealed class Probe : ArchivableEntity, IAuditable, IHasExtraFields
         Size = size;
     }
 
-    public void SetExtraField(string key, string value) =>
-        ExtraFields = new Dictionary<string, string>(ExtraFields) { [key] = value };
+    public void SetCustomProperty(string key, PropertyValue value) =>
+        CustomProperties = new Dictionary<string, PropertyValue>(CustomProperties) { [key] = value };
+
+    public void SetCustomProperty(ICustomProperty property, PropertyValue? value) =>
+        throw new NotSupportedException("Probes have no property definitions; use the key overload.");
 
     public void Raise(IDomainEvent domainEvent) => AddDomainEvent(domainEvent);
 }

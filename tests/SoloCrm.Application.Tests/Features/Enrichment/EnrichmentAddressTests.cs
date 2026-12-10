@@ -1,5 +1,6 @@
 using SoloCrm.Application.Features.Enrichment;
 using SoloCrm.Domain.Common;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Domain.Enrichment;
 
 namespace SoloCrm.Application.Tests.Features.Enrichment;
@@ -69,9 +70,12 @@ public sealed class EnrichmentFieldKeysTests
     [InlineData(EnrichmentField.RegisterNumber, "RegisterNumber")]
     [InlineData(EnrichmentField.ManagingDirectors, "ManagingDirectors")]
     [InlineData(EnrichmentField.VatId, "VatId")]
-    public void ExtraFieldKey_ImprintDetail_ReturnsTheFixedKey(EnrichmentField field, string key)
+    public void SystemProperty_ImprintDetail_ReturnsTheOrganizationProperty(EnrichmentField field, string key)
     {
-        EnrichmentFieldKeys.ExtraFieldKey(field).Should().Be(key);
+        var property = EnrichmentFieldKeys.SystemProperty(field);
+
+        property!.Key.Should().Be(key);
+        property.EntityType.Should().Be(PropertyEntityType.Organization);
     }
 
     [Theory]
@@ -79,19 +83,19 @@ public sealed class EnrichmentFieldKeysTests
     [InlineData(EnrichmentField.Phone)]
     [InlineData(EnrichmentField.Email)]
     [InlineData(EnrichmentField.CompanyProfile)]
-    public void ExtraFieldKey_FieldWithItsOwnPlace_ReturnsNull(EnrichmentField field)
+    public void SystemProperty_FieldWithItsOwnPlace_ReturnsNull(EnrichmentField field)
     {
-        EnrichmentFieldKeys.ExtraFieldKey(field).Should().BeNull();
+        EnrichmentFieldKeys.SystemProperty(field).Should().BeNull();
     }
 
     [Fact]
-    public void ExtraFieldKey_EveryField_HasAnOwnPlaceOrAKey()
+    public void SystemProperty_EveryField_HasAnOwnPlaceOrAProperty()
     {
         var own = new[] { EnrichmentField.Name, EnrichmentField.Address, EnrichmentField.Phone, EnrichmentField.Email, EnrichmentField.CompanyProfile };
 
         foreach (var field in Enum.GetValues<EnrichmentField>().Except(own))
         {
-            EnrichmentFieldKeys.ExtraFieldKey(field).Should().NotBeNull();
+            EnrichmentFieldKeys.SystemProperty(field).Should().NotBeNull();
         }
     }
 }

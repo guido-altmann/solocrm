@@ -7,6 +7,7 @@ using SoloCrm.Domain.CalendarFeeds;
 using SoloCrm.Domain.Auditing;
 using SoloCrm.Domain.Common;
 using SoloCrm.Domain.Contacts;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Domain.Enrichment;
 using SoloCrm.Domain.Mail;
 using SoloCrm.Domain.Nextcloud;
@@ -39,6 +40,8 @@ public class CrmDbContext(DbContextOptions options)
     public DbSet<TaskItem> Tasks => Set<TaskItem>();
 
     public DbSet<Tag> Tags => Set<Tag>();
+
+    public DbSet<PropertyDefinition> PropertyDefinitions => Set<PropertyDefinition>();
 
     public DbSet<ContactTag> ContactTags => Set<ContactTag>();
 
@@ -77,6 +80,12 @@ public class CrmDbContext(DbContextOptions options)
     public IQueryable<Guid> AuditedRecordIds(string entityType, string foreignKey, Guid principalId) =>
         AuditHistory.LinkedRecordIds(this, entityType, foreignKey, principalId);
 
+    public IQueryable<Guid> RecordIdsWithCustomProperty(PropertyEntityType entityType, CustomPropertyCondition condition) =>
+        CustomPropertyQueries.RecordIds(this, entityType, condition);
+
+    public IQueryable<string> StoredCustomPropertyKeys(PropertyEntityType entityType) =>
+        CustomPropertyQueries.StoredKeys(this, entityType);
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
@@ -104,13 +113,15 @@ public class CrmDbContext(DbContextOptions options)
             entity.Property(nameof(Entity.Id)).ValueGeneratedNever();
             entity.Ignore(nameof(Entity.DomainEvents));
 
-            if (typeof(IHasExtraFields).IsAssignableFrom(clrType))
+            if (typeof(IHasCustomProperties).IsAssignableFrom(clrType))
             {
-                entity.Property<IReadOnlyDictionary<string, string>>(nameof(IHasExtraFields.ExtraFields))
+                entity.Property<IReadOnlyDictionary<string, PropertyValue>>(nameof(IHasCustomProperties.CustomProperties))
                     .HasColumnType(JsonColumn.ColumnType)
-                    .HasConversion(JsonColumn.DictionaryConverter, JsonColumn.DictionaryComparer)
+                    .HasConversion(JsonColumn.CustomPropertiesConverter, JsonColumn.CustomPropertiesComparer)
                     // Fills existing rows when the column is added; the entities always send a value.
                     .HasDefaultValueSql("'{}'::jsonb");
+                // List filters by key existence (?) and containment (@>), SPEC 2.7; jsonb_path_ops cannot do ?.
+                entity.HasIndex(nameof(IHasCustomProperties.CustomProperties)).HasMethod("gin");
             }
         }
     }

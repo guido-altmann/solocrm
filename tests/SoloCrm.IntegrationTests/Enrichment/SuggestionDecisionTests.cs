@@ -1,9 +1,11 @@
 using Microsoft.EntityFrameworkCore;
 using SoloCrm.Application.Abstractions;
+using SoloCrm.Application.Features.CustomProperties;
 using SoloCrm.Application.Features.Enrichment;
 using SoloCrm.Application.Features.Timeline;
 using SoloCrm.Domain.Activities;
 using SoloCrm.Domain.Common;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Domain.Enrichment;
 using SoloCrm.Domain.Organizations;
 using SoloCrm.IntegrationTests.Features;
@@ -144,14 +146,25 @@ public sealed class SuggestionDecisionTests(PostgresFixture postgres) : HandlerT
     [InlineData(EnrichmentField.RegisterNumber, "HRB 123", "RegisterNumber")]
     [InlineData(EnrichmentField.ManagingDirectors, "Max Mustermann", "ManagingDirectors")]
     [InlineData(EnrichmentField.VatId, "DE123456789", "VatId")]
-    public async Task Accept_ExtraFieldKinds_SetTheExtraField(EnrichmentField field, string value, string key)
+    public async Task Accept_ImprintDetails_SetTheSystemProperty(EnrichmentField field, string value, string key)
     {
         var organization = await AddOrganizationAsync();
         var suggestion = await AddSuggestionAsync(organization, field, value);
 
         (await AcceptAsync(suggestion.Id)).IsSuccess.Should().BeTrue();
 
-        (await ReloadAsync(organization.Id)).ExtraFields.Should().Contain(key, value);
+        (await ReloadAsync(organization.Id)).CustomProperties.Should().Contain(key, PropertyValue.Of(value));
+    }
+
+    [Fact]
+    public async Task Accept_ImprintDetailTooLongForTextProperty_ReturnsErrorAndKeepsTheOrganization()
+    {
+        var organization = await AddOrganizationAsync();
+        var suggestion = await AddSuggestionAsync(organization, EnrichmentField.LegalForm, new string('x', 501));
+
+        (await AcceptAsync(suggestion.Id)).Error.Should().Be(EnrichmentSuggestionErrors.InvalidValue);
+
+        (await ReloadAsync(organization.Id)).CustomProperties.Should().BeEmpty();
     }
 
     [Fact]
@@ -217,7 +230,7 @@ public sealed class SuggestionDecisionTests(PostgresFixture postgres) : HandlerT
 
         var loaded = await ReloadAsync(organization.Id);
         loaded.Phone.Should().Be("030 1");
-        loaded.ExtraFields.Should().BeEmpty();
+        loaded.CustomProperties.Should().BeEmpty();
     }
 
     [Fact]
@@ -356,6 +369,20 @@ public sealed class SuggestionDecisionTests(PostgresFixture postgres) : HandlerT
         var suggestion = await AddSuggestionAsync(organization, EnrichmentField.Phone, "1", arrange: (_, s) => s.Supersede());
 
         (await RejectAsync(suggestion.Id)).Error.Code.Should().Be("Enrichment.SuggestionSuperseded");
+    }
+
+    [Fact]
+    public async Task GetSuggestions_RenamedSystemProperty_ShowsItsLabel()
+    {
+        var organization = await AddOrganizationAsync();
+        await AddSuggestionAsync(organization, EnrichmentField.LegalForm, "GmbH");
+        var legalForm = (await QueryAsync<GetPropertyDefinitions.Query, GetPropertyDefinitions.Result>(
+            new(PropertyEntityType.Organization))).Value.Items.Single(d => d.Key == "LegalForm");
+        await SendAsync<UpdatePropertyDefinition.Command, UpdatePropertyDefinition.Result>(new(legalForm.Id, "Gesellschaftsform"));
+
+        var result = await QueryAsync<GetEnrichmentSuggestions.Query, GetEnrichmentSuggestions.Result>(new(organization.Id));
+
+        result.Value.Suggestions.Single().Label.Should().Be("Gesellschaftsform");
     }
 
     [Fact]

@@ -1,7 +1,9 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using SoloCrm.Application.Abstractions;
+using SoloCrm.Application.Features.CustomProperties;
 using SoloCrm.Domain.Common;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Domain.Opportunities;
 
 namespace SoloCrm.Application.Features.Opportunities;
@@ -29,7 +31,8 @@ public static class UpdateOpportunity
         int? RemotePercentage,
         LeadSource? Source,
         DateOnly? ReceivedOn = null,
-        decimal? OnSiteAmount = null) : IOpportunityFields;
+        decimal? OnSiteAmount = null,
+        IReadOnlyDictionary<string, PropertyValue?>? CustomProperties = null) : IOpportunityFields;
 
     public sealed record Result(Guid Id);
 
@@ -64,6 +67,13 @@ public static class UpdateOpportunity
                 return OpportunityErrors.NotFound;
             }
 
+            var customProperties = await CustomPropertyRules.NormalizeAsync(
+                db, PropertyEntityType.Opportunity, command.CustomProperties, CustomPropertyRules.ErrorPrefix, cancellationToken);
+            if (customProperties.IsFailure)
+            {
+                return customProperties.Error;
+            }
+
             var stage = await db.Stages.SingleOrDefaultAsync(s => s.Id == command.StageId, cancellationToken);
             if (stage is null)
             {
@@ -83,6 +93,7 @@ public static class UpdateOpportunity
             var details = await OpportunityRules.ToDetailsAsync(command, settings, cancellationToken);
             opportunity.Update(command.Title!, command.ReceivedOn ?? opportunity.ReceivedOn, details);
             opportunity.ChangeStage(stage, command.LostReason, timeProvider.GetUtcNow());
+            CustomPropertyRules.Apply(opportunity, customProperties.Value);
 
             await db.SaveChangesAsync(cancellationToken);
 

@@ -1,0 +1,155 @@
+@using SoloCrm.Application.Abstractions
+@using SoloCrm.Application.Features.CustomProperties
+@using SoloCrm.Domain.CustomProperties
+@inject IQueryHandler<GetPropertyDefinitions.Query, GetPropertyDefinitions.Result> GetDefinitionsHandler
+@inject IQueryHandler<GetPropertyDefinitionUsage.Query, GetPropertyDefinitionUsage.Result> UsageHandler
+@inject ICommandHandler<ReorderPropertyDefinitions.Command, ReorderPropertyDefinitions.Result> ReorderHandler
+@inject ICommandHandler<DeletePropertyDefinition.Command, DeletePropertyDefinition.Result> DeleteHandler
+@inject IDialogService DialogService
+@inject ISnackbar Snackbar
+
+@* The custom properties of one entity type (SPEC 2.7, S6 tab „Felder“): order, create, edit, delete. *@
+<MudPaper Outlined="true" Class="pa-4" Style="height: 100%;" data-section="@($"properties-{EntityType.ToString().ToLowerInvariant()}")">
+    <MudText Typo="Typo.h6">@Labels.For(EntityType)</MudText>
+    <MudText Typo="Typo.body2" Class="mb-3 mud-text-secondary">
+        Eigene Felder erscheinen in der Detailansicht unter „Weitere Felder“. Systemfelder füllen Anreicherung und Import.
+    </MudText>
+
+    @if (_definitions is null)
+    {
+        <MudProgressLinear Indeterminate="true" />
+    }
+    else
+    {
+        <MudStack Spacing="1">
+            @for (var i = 0; i < _definitions.Count; i++)
+            {
+                var index = i;
+                var definition = _definitions[i];
+                <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="property-row" @key="definition.Id">
+                    <MudIconButton Icon="@Icons.Material.Filled.ArrowUpward" Size="Size.Small" aria-label="Nach oben"
+                                   Disabled="@(index == 0 || _busy)" OnClick="() => MoveAsync(index, -1)" />
+                    <MudIconButton Icon="@Icons.Material.Filled.ArrowDownward" Size="Size.Small" aria-label="Nach unten"
+                                   Disabled="@(index == _definitions.Count - 1 || _busy)" OnClick="() => MoveAsync(index, 1)" />
+                    <div class="flex-grow-1" style="min-width: 0;">
+                        <MudText Typo="Typo.body1">@definition.Label</MudText>
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                            @Labels.For(definition.Type) · <code>@definition.Key</code>
+                            @if (definition.Options.Count > 0)
+                            {
+                                <span> · @string.Join(", ", definition.Options)</span>
+                            }
+                        </MudText>
+                    </div>
+                    @if (definition.IsSystem)
+                    {
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">System</MudChip>
+                    }
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" aria-label="Bearbeiten" Disabled="_busy"
+                                   OnClick="() => EditAsync(definition)" />
+                    @if (!definition.IsSystem)
+                    {
+                        <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" aria-label="Löschen" Disabled="_busy"
+                                       OnClick="() => DeleteAsync(definition)" />
+                    }
+                </MudStack>
+            }
+        </MudStack>
+
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Class="mt-4"
+                   Disabled="@(_busy || _definitions.Count >= PropertyDefinition.MaxPerEntityType)" OnClick="() => EditAsync(null)">
+            Feld hinzufügen
+        </MudButton>
+    }
+</MudPaper>
+
+@code {
+    [Parameter, EditorRequired]
+    public PropertyEntityType EntityType { get; set; }
+
+    private List<PropertyDefinitionItem>? _definitions;
+    private bool _busy;
+
+    protected override Task OnInitializedAsync() => LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        var result = await GetDefinitionsHandler.Handle(new GetPropertyDefinitions.Query(EntityType), CancellationToken.None);
+        if (result.IsFailure)
+        {
+            Snackbar.Add(result.Error.Message, Severity.Error);
+            return;
+        }
+
+        _definitions = result.Value.Items.ToList();
+    }
+
+    private async Task MoveAsync(int index, int offset)
+    {
+        var ids = _definitions!.Select(d => d.Id).ToList();
+        (ids[index], ids[index + offset]) = (ids[index + offset], ids[index]);
+        await RunAsync(
+            () => ReorderHandler.Handle(new ReorderPropertyDefinitions.Command(EntityType, ids), CancellationToken.None), null);
+    }
+
+    private async Task EditAsync(PropertyDefinitionItem? definition)
+    {
+        var parameters = new DialogParameters<PropertyDefinitionDialog>
+        {
+            { d => d.EntityType, EntityType },
+            { d => d.Definition, definition },
+        };
+        var dialog = await DialogService.ShowAsync<PropertyDefinitionDialog>(
+            definition is null ? "Feld hinzufügen" : "Feld bearbeiten", parameters, DialogDefaults.Small);
+        if (await dialog.Result is { Canceled: false })
+        {
+            Snackbar.Add(definition is null ? "Feld hinzugefügt." : "Feld gespeichert.", Severity.Success);
+            await LoadAsync();
+        }
+    }
+
+    private async Task DeleteAsync(PropertyDefinitionItem definition)
+    {
+        var usage = await UsageHandler.Handle(new GetPropertyDefinitionUsage.Query(definition.Id), CancellationToken.None);
+        var count = usage.IsSuccess ? usage.Value.RecordCount : 0;
+        var message = count switch
+        {
+            0 => $"Das Feld „{definition.Label}“ wirklich löschen?",
+            1 => $"Das Feld „{definition.Label}“ ist bei 1 Datensatz ausgefüllt. Feld und Wert wirklich löschen?",
+            _ => $"Das Feld „{definition.Label}“ ist bei {count} Datensätzen ausgefüllt. Feld und Werte wirklich löschen?",
+        };
+        var confirmed = await DialogService.ShowMessageBoxAsync(
+            "Feld löschen", message, yesText: "Löschen", cancelText: "Abbrechen", options: DialogDefaults.ExtraSmall);
+        if (confirmed != true)
+        {
+            return;
+        }
+
+        await RunAsync(() => DeleteHandler.Handle(new DeletePropertyDefinition.Command(definition.Id), CancellationToken.None), "Feld gelöscht.");
+    }
+
+    private async Task RunAsync<T>(Func<Task<Result<T>>> action, string? successMessage)
+    {
+        _busy = true;
+        try
+        {
+            var result = await action();
+            if (result.IsFailure)
+            {
+                Snackbar.Add(result.Error is ValidationError validation
+                    ? string.Join(" ", validation.Errors.Values.SelectMany(m => m))
+                    : result.Error.Message, Severity.Error);
+            }
+            else if (successMessage is not null)
+            {
+                Snackbar.Add(successMessage, Severity.Success);
+            }
+
+            await LoadAsync();
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+}

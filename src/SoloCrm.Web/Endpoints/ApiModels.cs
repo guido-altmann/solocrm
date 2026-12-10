@@ -1,13 +1,16 @@
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
+using SoloCrm.Application.Features.CustomProperties;
 using SoloCrm.Application.Features.Tags;
 using SoloCrm.Domain.Activities;
 using SoloCrm.Domain.Common;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Domain.Opportunities;
 using SoloCrm.Domain.Organizations;
 
 namespace SoloCrm.Web.Endpoints;
 
-// The REST API contract (SPEC 5). Addresses are flat fields (street … countryCode, ISO 3166-1 alpha-2) like the price. Explicit records instead of the handler results, so that the OpenAPI schemas have
+// The REST API contract (SPEC 5). Custom properties are an object key → value (SPEC 2.7). Addresses are flat fields (street … countryCode, ISO 3166-1 alpha-2) like the price. Explicit records instead of the handler results, so that the OpenAPI schemas have
 // unique names and the contract does not change with the UI's needs.
 
 public sealed record PageResponse<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount);
@@ -29,7 +32,8 @@ public sealed record ContactListItem(
     LeadSource? Source,
     bool IsArchived,
     DateTimeOffset CreatedAt,
-    IReadOnlyList<TagResponse> Tags);
+    IReadOnlyList<TagResponse> Tags,
+    IReadOnlyDictionary<string, object> CustomProperties);
 
 public sealed record ContactDetail(
     Guid Id,
@@ -50,6 +54,7 @@ public sealed record ContactDetail(
     string? Region,
     string? CountryCode,
     IReadOnlyList<TagResponse> Tags,
+    IReadOnlyDictionary<string, object> CustomProperties,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DomainOrganizationResponse? DomainOrganization = null);
 
 /// <summary>
@@ -88,7 +93,8 @@ public sealed record CreateContactRequest(
     string? City = null,
     string? Region = null,
     string? CountryCode = null,
-    bool OrganizationFromEmailDomain = false);
+    bool OrganizationFromEmailDomain = false,
+    JsonObject? CustomProperties = null);
 
 public sealed record OrganizationListItem(
     Guid Id,
@@ -100,7 +106,8 @@ public sealed record OrganizationListItem(
     string? City,
     bool IsArchived,
     DateTimeOffset CreatedAt,
-    IReadOnlyList<TagResponse> Tags);
+    IReadOnlyList<TagResponse> Tags,
+    IReadOnlyDictionary<string, object> CustomProperties);
 
 public sealed record OrganizationDetail(
     Guid Id,
@@ -117,7 +124,8 @@ public sealed record OrganizationDetail(
     string? CountryCode,
     string? Notes,
     bool IsArchived,
-    IReadOnlyList<TagResponse> Tags);
+    IReadOnlyList<TagResponse> Tags,
+    IReadOnlyDictionary<string, object> CustomProperties);
 
 public sealed record CreateOrganizationRequest(
     string? Name,
@@ -131,7 +139,8 @@ public sealed record CreateOrganizationRequest(
     string? City = null,
     string? Region = null,
     string? CountryCode = null,
-    string? Notes = null);
+    string? Notes = null,
+    JsonObject? CustomProperties = null);
 
 public sealed record OpportunityListItem(
     Guid Id,
@@ -150,7 +159,8 @@ public sealed record OpportunityListItem(
     bool IsArchived,
     DateOnly ReceivedOn,
     DateTimeOffset CreatedAt,
-    IReadOnlyList<TagResponse> Tags);
+    IReadOnlyList<TagResponse> Tags,
+    IReadOnlyDictionary<string, object> CustomProperties);
 
 /// <param name="Amount">Hourly/daily rate (with <paramref name="OnSiteAmount"/> the remote rate), total price or monthly amount.</param>
 /// <param name="OnSiteAmount">On-site rate besides the remote rate; only for hourly and daily rates.</param>
@@ -180,7 +190,8 @@ public sealed record OpportunityDetail(
     bool IsArchived,
     decimal? EstimatedValue,
     decimal? MonthlyRecurringValue,
-    IReadOnlyList<TagResponse> Tags);
+    IReadOnlyList<TagResponse> Tags,
+    IReadOnlyDictionary<string, object> CustomProperties);
 
 public sealed record CreateOpportunityRequest(
     string? Title,
@@ -198,7 +209,8 @@ public sealed record CreateOpportunityRequest(
     int? RemotePercentage = null,
     LeadSource? Source = null,
     DateOnly? ReceivedOn = null,
-    decimal? OnSiteAmount = null);
+    decimal? OnSiteAmount = null,
+    JsonObject? CustomProperties = null);
 
 /// <param name="Type">Default: <c>Note</c>.</param>
 /// <param name="OccurredAt">Default: now; not in the future.</param>
@@ -231,3 +243,21 @@ public sealed record CreateTaskRequest(
     Guid? OpportunityId = null);
 
 public sealed record StageResponse(Guid Id, string Name, StageStatus Status, int SortOrder);
+
+/// <summary>A custom property definition (SPEC 2.7); <paramref name="Key"/> is the name in <c>customProperties</c>.</summary>
+public sealed record PropertyDefinitionResponse(
+    Guid Id,
+    PropertyEntityType EntityType,
+    string Key,
+    string Label,
+    PropertyType Type,
+    IReadOnlyList<string> Options,
+    int SortOrder,
+    bool IsSystem)
+{
+    public static PropertyDefinitionResponse From(PropertyDefinitionItem d)
+    {
+        ArgumentNullException.ThrowIfNull(d);
+        return new(d.Id, d.EntityType, d.Key, d.Label, d.Type, d.Options, d.SortOrder, d.IsSystem);
+    }
+}

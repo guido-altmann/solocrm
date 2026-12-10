@@ -29,14 +29,14 @@ public static class LargeDataset
                 ARRAY['ber', 'kam', 'lin', 'sch', 'mid', 'hof', 'mann', 'wag', 'ner', 'bau',
                       'er', 'kel', 'lor', 'sten', 'feld', 'ha', 'gen', 'rich', 'ter', 'wald'] AS syllables;
 
-            INSERT INTO organizations (id, name, type, is_archived, extra_fields, created_at, updated_at)
+            INSERT INTO organizations (id, name, type, is_archived, custom_properties, created_at, updated_at)
             SELECT gen_random_uuid(),
                    initcap(b.syllables[g % 20 + 1] || b.syllables[(g / 20) % 20 + 1] || b.syllables[(g * 7) % 20 + 1]) || ' GmbH',
                    'Client', false, jsonb_build_object(), b.now - interval '2 years', b.now - (g % 300) * interval '1 hour'
             FROM generate_series(0, {Organizations - 1}) g, seed_base b;
 
             WITH o AS (SELECT id, row_number() OVER (ORDER BY id) - 1 AS n FROM organizations)
-            INSERT INTO contacts (id, first_name, last_name, organization_id, is_archived, extra_fields, created_at, updated_at)
+            INSERT INTO contacts (id, first_name, last_name, organization_id, is_archived, custom_properties, created_at, updated_at)
             SELECT gen_random_uuid(), b.first_names[g % 30 + 1],
                    initcap(b.syllables[g % 20 + 1] || b.syllables[(g / 20) % 20 + 1] || b.syllables[(g / 400) % 20 + 1]),
                    o.id, false, jsonb_build_object(), b.now - interval '2 years', b.now - (g % 900) * interval '1 hour'
@@ -49,7 +49,7 @@ public static class LargeDataset
             FROM generate_series(0, {Activities - 1}) g JOIN c ON c.n = g % {Contacts}, seed_base b;
 
             WITH c AS (SELECT id, organization_id, row_number() OVER (ORDER BY id) - 1 AS n FROM contacts)
-            INSERT INTO opportunities (id, title, stage_id, client_organization_id, primary_contact_id, is_archived, extra_fields, received_on, created_at, updated_at)
+            INSERT INTO opportunities (id, title, stage_id, client_organization_id, primary_contact_id, is_archived, custom_properties, received_on, created_at, updated_at)
             SELECT gen_random_uuid(), 'Anfrage ' || g, '{DefaultStages.New}', c.organization_id, c.id, false, jsonb_build_object(),
                    (b.now - (g % 60) * interval '1 day')::date, b.now - (g % 60) * interval '1 day', b.now - (g % 60) * interval '1 day'
             FROM generate_series(0, 1999) g JOIN c ON c.n = g * 5, seed_base b;

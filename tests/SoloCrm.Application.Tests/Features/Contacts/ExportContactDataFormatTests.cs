@@ -9,7 +9,7 @@ using SoloCrm.Domain.Organizations;
 
 namespace SoloCrm.Application.Tests.Features.Contacts;
 
-/// <summary>The documented export format (US-19, formatVersion 1).</summary>
+/// <summary>The documented export format (US-19, formatVersion 2).</summary>
 public sealed class ExportContactDataFormatTests
 {
     private static readonly Guid Id = Guid.Parse("01999999-0000-7000-8000-000000000001");
@@ -48,11 +48,25 @@ public sealed class ExportContactDataFormatTests
     }
 
     [Fact]
+    public void ToJson_CustomProperties_KeepTheirJsonShape()
+    {
+        using var json = JsonDocument.Parse(ExportContactData.ToJson(Export()));
+
+        var properties = json.RootElement.GetProperty("contact").GetProperty("customProperties");
+        properties[0].GetProperty("key").GetString().Should().Be("HubSpotRecordId");
+        properties[0].GetProperty("label").GetString().Should().Be("HubSpot-ID");
+        properties[0].GetProperty("value").GetString().Should().Be("4711");
+        properties[1].GetProperty("value").GetDecimal().Should().Be(1.5m);
+        properties[2].GetProperty("value").GetBoolean().Should().BeTrue();
+        json.RootElement.GetProperty("formatVersion").GetInt32().Should().Be(2);
+    }
+
+    [Fact]
     public void ToJson_Umlauts_StayReadable()
     {
         var json = ExportContactData.ToJson(Export());
 
-        json.Should().Contain("\"lastName\": \"Müller\"").And.Contain("\"extraFields\": {");
+        json.Should().Contain("\"lastName\": \"Müller\"").And.Contain("\"label\": \"Geschäftsführung\"");
     }
 
     private static ExportContactData.Result Export() => new(
@@ -61,7 +75,11 @@ public sealed class ExportContactDataFormatTests
         new ExportContactData.ContactData(
             Id, "Jürgen", "Müller", "j@example.test", null, "CTO", null, LeadSource.LinkedIn, false,
             new ExportContactData.AddressExport("Hauptstr. 1", null, "10115", "Berlin", null, "DE"),
-            new Dictionary<string, string> { ["HubSpotRecordId"] = "4711" },
+            [
+                new ExportContactData.CustomPropertyData("HubSpotRecordId", "HubSpot-ID", "4711"),
+                new ExportContactData.CustomPropertyData("budget", "Geschäftsführung", 1.5m),
+                new ExportContactData.CustomPropertyData("vip", "VIP", true),
+            ],
             new ExportContactData.OrganizationData(Id, "Contoso", OrganizationType.Agency),
             ["VIP"],
             Berlin,

@@ -1,0 +1,164 @@
+@using SoloCrm.Application.Abstractions
+@using SoloCrm.Application.Features.CustomProperties
+@using SoloCrm.Domain.CustomProperties
+@inject ICommandHandler<CreatePropertyDefinition.Command, CreatePropertyDefinition.Result> CreateHandler
+@inject ICommandHandler<UpdatePropertyDefinition.Command, UpdatePropertyDefinition.Result> UpdateHandler
+@inject IQueryHandler<GetPropertyDefinitionUsage.Query, GetPropertyDefinitionUsage.Result> UsageHandler
+
+@* Creates or edits a custom property (SPEC 2.7). The type is chosen once; options remember the name they had, so a
+   renamed option rewrites the stored values. Options still in use cannot be removed. *@
+<MudDialog>
+    <DialogContent>
+        <MudStack Spacing="3">
+            <MudTextField T="string" @bind-Value="_label" Label="Bezeichnung" Required="true" Immediate="true" AutoFocus="true"
+                          MaxLength="@PropertyDefinition.LabelMaxLength" Error="@(LabelError is not null)" ErrorText="@LabelError"
+                          data-testid="property-label" />
+            @if (Definition is null)
+            {
+                <MudSelect T="PropertyType" @bind-Value="_type" Label="Typ" HelperText="Der Typ lässt sich später nicht ändern."
+                           data-testid="property-type">
+                    @foreach (var type in Enum.GetValues<PropertyType>())
+                    {
+                        <MudSelectItem T="PropertyType" Value="type">@Labels.For(type)</MudSelectItem>
+                    }
+                </MudSelect>
+            }
+            else
+            {
+                <MudText Typo="Typo.body2">
+                    Typ: @Labels.For(Definition.Type) · Key für die REST-API: <code>@Definition.Key</code>
+                </MudText>
+            }
+
+            @if (_type == PropertyType.Select)
+            {
+                <div data-testid="property-options">
+                    <MudText Typo="Typo.subtitle2">Optionen</MudText>
+                    @for (var i = 0; i < _options.Count; i++)
+                    {
+                        var option = _options[i];
+                        var usage = UsageOf(option);
+                        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" @key="option">
+                            <MudTextField T="string" @bind-Value="option.Name" Immediate="true" Margin="Margin.Dense" Class="flex-grow-1 mt-0"
+                                          MaxLength="@PropertyFormat.OptionMaxLength" aria-label="Option"
+                                          HelperText="@(usage > 0 ? (usage == 1 ? "1 Datensatz" : $"{usage} Datensätze") : null)" />
+                            <MudTooltip Text="@(usage > 0 ? "Wird noch verwendet" : "Entfernen")">
+                                <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" aria-label="Option entfernen"
+                                               Disabled="@(usage > 0)" OnClick="() => _options.Remove(option)" />
+                            </MudTooltip>
+                        </MudStack>
+                    }
+                    <MudButton StartIcon="@Icons.Material.Filled.Add" Size="Size.Small" Class="mt-1"
+                               Disabled="@(_options.Count >= PropertyFormat.MaxOptions)" OnClick="AddOption">
+                        Option hinzufügen
+                    </MudButton>
+                    @if (OptionsError is not null)
+                    {
+                        <MudText Typo="Typo.caption" Color="Color.Error" role="alert">@OptionsError</MudText>
+                    }
+                </div>
+            }
+
+            @if (_error is not null and not ValidationError)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true">@_error.Message</MudAlert>
+            }
+        </MudStack>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => MudDialog.Cancel()">Abbrechen</MudButton>
+        <MudButton Color="Color.Primary" Variant="Variant.Filled" Disabled="_saving" OnClick="SaveAsync">Speichern</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter]
+    private IMudDialogInstance MudDialog { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public PropertyEntityType EntityType { get; set; }
+
+    /// <summary>The property to edit; <c>null</c> creates a new one.</summary>
+    [Parameter]
+    public PropertyDefinitionItem? Definition { get; set; }
+
+    private sealed class OptionDraft(string? original, string? name)
+    {
+        public string? Original { get; } = original;
+
+        public string? Name { get; set; } = name;
+    }
+
+    private string? _label;
+    private PropertyType _type = PropertyType.Text;
+    private List<OptionDraft> _options = [];
+    private IReadOnlyList<GetPropertyDefinitionUsage.OptionUsage> _usage = [];
+    private Error? _error;
+    private bool _saving;
+
+    private string? LabelError => ErrorFor(nameof(CreatePropertyDefinition.Command.Label));
+
+    private string? OptionsError => ErrorFor(nameof(CreatePropertyDefinition.Command.Options));
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Definition is null)
+        {
+            _options = [new(null, null)];
+            return;
+        }
+
+        _label = Definition.Label;
+        _type = Definition.Type;
+        _options = Definition.Options.Select(o => new OptionDraft(o, o)).ToList();
+        if (Definition.Type == PropertyType.Select)
+        {
+            var usage = await UsageHandler.Handle(new GetPropertyDefinitionUsage.Query(Definition.Id), CancellationToken.None);
+            _usage = usage.IsSuccess ? usage.Value.Options : [];
+        }
+    }
+
+    private int UsageOf(OptionDraft option) =>
+        option.Original is null ? 0 : _usage.FirstOrDefault(u => u.Option == option.Original)?.Count ?? 0;
+
+    private void AddOption() => _options.Add(new(null, null));
+
+    private async Task SaveAsync()
+    {
+        _saving = true;
+        try
+        {
+            var names = _options.Select(o => o.Name ?? "").ToList();
+            if (Definition is null)
+            {
+                var result = await CreateHandler.Handle(
+                    new CreatePropertyDefinition.Command(EntityType, _label, _type, _type == PropertyType.Select ? names : null),
+                    CancellationToken.None);
+                _error = result.IsFailure ? result.Error : null;
+            }
+            else
+            {
+                var options = _type == PropertyType.Select
+                    ? _options.Select(o => new UpdatePropertyDefinition.OptionChange(o.Original, o.Name ?? "")).ToList()
+                    : null;
+                var result = await UpdateHandler.Handle(
+                    new UpdatePropertyDefinition.Command(Definition.Id, _label, options), CancellationToken.None);
+                _error = result.IsFailure ? result.Error : null;
+            }
+
+            if (_error is null)
+            {
+                MudDialog.Close(DialogResult.Ok(true));
+            }
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private string? ErrorFor(string field) =>
+        _error is ValidationError validation && validation.Errors.TryGetValue(field, out var messages)
+            ? string.Join(" ", messages)
+            : null;
+}

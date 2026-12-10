@@ -265,7 +265,7 @@ public sealed class ApiTests(PostgresFixture postgres) : IClassFixture<PostgresF
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         response.Content.Headers.ContentType!.MediaType.Should().Be("application/json");
         var export = await ReadAsync(response);
-        export.GetProperty("formatVersion").GetInt32().Should().Be(1);
+        export.GetProperty("formatVersion").GetInt32().Should().Be(2);
         export.GetProperty("contact").GetProperty("email").GetString().Should().Be("ada@example.test");
         export.GetProperty("auditEntries").GetArrayLength().Should().Be(1);
         export.GetProperty("enrichments").GetArrayLength().Should().Be(0);

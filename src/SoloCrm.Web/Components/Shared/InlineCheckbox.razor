@@ -1,0 +1,61 @@
+@using SoloCrm.Application.Abstractions
+
+@* Checkbox in a detail view (SPEC 2.7): a click saves right away, an error appears below and restores the old state. *@
+<div class="inline-field" data-field="@Field">
+    <MudCheckBox T="bool" Value="_checked" ValueChanged="OnChangedAsync" Label="@Label" Disabled="_saving" Dense="true"
+                 Color="Color.Primary" Class="ml-n2" />
+    @if (_error is not null)
+    {
+        <MudText Typo="Typo.caption" Color="Color.Error" Class="inline-field-error" role="alert">@ErrorText</MudText>
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = "";
+
+    [Parameter]
+    public string? Field { get; set; }
+
+    [Parameter]
+    public bool Value { get; set; }
+
+    [Parameter, EditorRequired]
+    public Func<bool, Task<Error?>> Save { get; set; } = default!;
+
+    private bool _checked;
+    private bool _saving;
+    private Error? _error;
+
+    private string? ErrorText => _error switch
+    {
+        ValidationError validation => string.Join(" ", validation.Errors.Values.SelectMany(m => m)),
+        var error => error?.Message,
+    };
+
+    protected override void OnParametersSet()
+    {
+        if (!_saving)
+        {
+            _checked = Value;
+        }
+    }
+
+    private async Task OnChangedAsync(bool value)
+    {
+        _checked = value;
+        _saving = true;
+        try
+        {
+            _error = await Save(value);
+            if (_error is not null)
+            {
+                _checked = Value;
+            }
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

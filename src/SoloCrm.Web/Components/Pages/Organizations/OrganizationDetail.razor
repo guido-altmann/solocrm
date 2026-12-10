@@ -4,6 +4,7 @@
 @using SoloCrm.Application.Features.Organizations
 @using SoloCrm.Application.Features.Timeline
 @using SoloCrm.Domain.Common
+@using SoloCrm.Domain.CustomProperties
 @using SoloCrm.Domain.Organizations
 @implements IDisposable
 @inject IQueryHandler<GetOrganization.Query, GetOrganization.Result> GetOrganizationHandler
@@ -69,6 +70,8 @@ else
                                     Save="@(v => SaveAsync(o => o with { Notes = v }))" />
                     </MudStack>
                 </MudPaper>
+
+                <CustomPropertiesCard @ref="_customProperties" EntityType="PropertyEntityType.Organization" RecordId="Id" />
 
                 <MudPaper Outlined="true" Class="pa-4">
                     <MudText Typo="Typo.h6" Class="mb-2">Tags</MudText>
@@ -138,6 +141,7 @@ else
     private List<BreadcrumbItem> _breadcrumbs = [];
     private Timeline? _timeline;
     private ActivitySummaryCard? _summaryCard;
+    private CustomPropertiesCard? _customProperties;
     private IDisposable? _noteInput;
     private bool _notFound;
 
@@ -193,6 +197,7 @@ else
     {
         await LoadAsync();
         await ReloadTimelineAsync();
+        await (_customProperties?.ReloadAsync() ?? Task.CompletedTask);
     }
 
     private async Task ReloadTimelineAsync()

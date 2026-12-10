@@ -7,6 +7,7 @@ using SoloCrm.Domain.Activities;
 using SoloCrm.Domain.Auditing;
 using SoloCrm.Domain.Common;
 using SoloCrm.Domain.Contacts;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Domain.Enrichment;
 using SoloCrm.Domain.Opportunities;
 using SoloCrm.Domain.Organizations;
@@ -25,7 +26,8 @@ namespace SoloCrm.Application.Features.Contacts;
 public static class ExportContactData
 {
     /// <summary>Increased with every incompatible change of the document.</summary>
-    public const int FormatVersion = 1;
+    /// <remarks>2 (SOL-11): <c>customProperties</c> replaces <c>extraFields</c>.</remarks>
+    public const int FormatVersion = 2;
 
     public sealed record Query(Guid ContactId);
 
@@ -50,11 +52,17 @@ public static class ExportContactData
         LeadSource? Source,
         bool IsArchived,
         AddressExport Address,
-        IReadOnlyDictionary<string, string> ExtraFields,
+        IReadOnlyList<CustomPropertyData> CustomProperties,
         OrganizationData? Organization,
         IReadOnlyList<string> Tags,
         DateTimeOffset CreatedAt,
         DateTimeOffset UpdatedAt);
+
+    /// <summary>
+    /// A filled custom property (SPEC 2.7). <see cref="Value"/> keeps its JSON shape: text (also dates as
+    /// <c>YYYY-MM-DD</c>), number or <c>true</c>. Values without definition are listed with the key as label.
+    /// </summary>
+    public sealed record CustomPropertyData(string Key, string Label, object Value);
 
     public sealed record AddressExport(string? Street, string? Street2, string? PostalCode, string? City, string? Region, string? CountryCode);
 
@@ -148,7 +156,7 @@ public static class ExportContactData
                     c.IsArchived,
                     Address = new AddressExport(
                         c.Address.Street, c.Address.Street2, c.Address.PostalCode, c.Address.City, c.Address.Region, c.Address.CountryCode),
-                    c.ExtraFields,
+                    c.CustomProperties,
                     Organization = c.OrganizationId == null
                         ? null
                         : new OrganizationData(c.Organization!.Id, c.Organization.Name, c.Organization.Type),
@@ -210,7 +218,7 @@ public static class ExportContactData
                     contact.Source,
                     contact.IsArchived,
                     contact.Address,
-                    new SortedDictionary<string, string>(contact.ExtraFields.ToDictionary(), StringComparer.Ordinal),
+                    await LoadCustomPropertiesAsync(db, contact.CustomProperties, cancellationToken),
                     contact.Organization,
                     tags,
                     contact.CreatedAt,
@@ -221,6 +229,40 @@ public static class ExportContactData
                 auditEntries,
                 enrichments);
         }
+
+        /// <summary>The filled custom properties in the order of their definitions, then those without definition by key.</summary>
+        private static async Task<IReadOnlyList<CustomPropertyData>> LoadCustomPropertiesAsync(
+            ICrmDbContext db, IReadOnlyDictionary<string, PropertyValue> values, CancellationToken cancellationToken)
+        {
+            if (values.Count == 0)
+            {
+                return [];
+            }
+
+            var definitions = await db.PropertyDefinitions
+                .AsNoTracking()
+                .Where(d => d.EntityType == PropertyEntityType.Contact)
+                .OrderBy(d => d.SortOrder)
+                .ThenBy(d => d.Label)
+                .Select(d => new { d.Key, d.Label })
+                .ToListAsync(cancellationToken);
+
+            var defined = definitions
+                .Where(d => values.ContainsKey(d.Key))
+                .Select(d => new CustomPropertyData(d.Key, d.Label, ToJsonValue(values[d.Key])));
+            var undefined = values.Keys
+                .Where(key => definitions.All(d => d.Key != key))
+                .Order(StringComparer.Ordinal)
+                .Select(key => new CustomPropertyData(key, key, ToJsonValue(values[key])));
+            return [.. defined, .. undefined];
+        }
+
+        private static object ToJsonValue(PropertyValue value) => value switch
+        {
+            PropertyValue.StringValue text => text.Value,
+            PropertyValue.NumberValue number => number.Value,
+            _ => true,
+        };
 
         /// <summary>Only accepted suggestions: rejected or open ones were never applied to the record.</summary>
         private static async Task<List<EnrichmentData>> LoadEnrichmentsAsync(

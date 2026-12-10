@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using SoloCrm.Application.Abstractions;
 using SoloCrm.Application.Features.Enrichment;
 using SoloCrm.Domain.Common;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Domain.Enrichment;
 using SoloCrm.Domain.Organizations;
 using SoloCrm.Infrastructure.Enrichment;
@@ -93,7 +94,7 @@ public sealed class EnrichmentProcessorTests(PostgresFixture postgres) : Handler
     {
         var organization = Organization.Create(
             "Beispiel GmbH", address: Address.Create("Alt 1", null, "10115", "Berlin", null, "DE"), email: "alt@beispiel.test");
-        organization.SetExtraField(EnrichmentFieldKeys.VatId, "DE000");
+        organization.SetCustomProperty(SystemProperties.VatId, PropertyValue.Of("DE000"));
         await using (var arrange = OpenDb())
         {
             arrange.Organizations.Add(organization);

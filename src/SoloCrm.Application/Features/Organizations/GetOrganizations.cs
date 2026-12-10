@@ -1,8 +1,10 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using SoloCrm.Application.Abstractions;
+using SoloCrm.Application.Features.CustomProperties;
 using SoloCrm.Application.Features.Search;
 using SoloCrm.Application.Features.Tags;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Domain.Organizations;
 
 namespace SoloCrm.Application.Features.Organizations;
@@ -30,7 +32,8 @@ public static class GetOrganizations
         bool SortDescending = false,
         int PageIndex = 0,
         int PageSize = Paging.DefaultPageSize,
-        IReadOnlyCollection<Guid>? TagIds = null) : IPagedQuery;
+        IReadOnlyCollection<Guid>? TagIds = null,
+        IReadOnlyCollection<CustomPropertyFilter>? CustomPropertyFilters = null) : IPagedQuery;
 
     public sealed record Item(
         Guid Id,
@@ -42,7 +45,8 @@ public static class GetOrganizations
         string? City,
         bool IsArchived,
         DateTimeOffset CreatedAt,
-        IReadOnlyList<TagRef> Tags);
+        IReadOnlyList<TagRef> Tags,
+        IReadOnlyDictionary<string, PropertyValue>? CustomProperties = null);
 
     public sealed record Result(IReadOnlyList<Item> Items, int TotalCount);
 
@@ -87,6 +91,16 @@ public static class GetOrganizations
                 organizations = organizations.Where(o => db.OrganizationTags.Any(t => t.OrganizationId == o.Id && tagIds.Contains(t.TagId)));
             }
 
+            // Custom property filters are AND-combined (SPEC 2.7).
+            var filtered = await CustomPropertyFilters.ApplyAsync(
+                db, organizations, PropertyEntityType.Organization, query.CustomPropertyFilters, cancellationToken);
+            if (filtered.IsFailure)
+            {
+                return filtered.Error;
+            }
+
+            organizations = filtered.Value;
+
             var term = SearchTerm.Parse(query.Search);
             if (term is not null)
             {
@@ -116,7 +130,8 @@ public static class GetOrganizations
                         .Where(t => t.OrganizationId == o.Id)
                         .OrderBy(t => t.Tag!.Name)
                         .Select(t => new TagRef(t.TagId, t.Tag!.Name, t.Tag.Color))
-                        .ToList()))
+                        .ToList(),
+                    o.CustomProperties))
                 .ToListAsync(cancellationToken);
 
             return new Result(items, totalCount);

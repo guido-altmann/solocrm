@@ -1,4 +1,5 @@
 using SoloCrm.Domain.Common;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Domain.Organizations;
 
 namespace SoloCrm.Domain.Contacts;
@@ -6,7 +7,7 @@ namespace SoloCrm.Domain.Contacts;
 /// <summary>
 /// A person the freelancer is in touch with (SPEC 2.3).
 /// </summary>
-public sealed class Contact : ArchivableEntity, IAuditable, IHasExtraFields, IErasable
+public sealed class Contact : ArchivableEntity, IAuditable, IHasCustomProperties, IErasable
 {
     public const int FirstNameMaxLength = 100;
     public const int LastNameMaxLength = 100;
@@ -40,7 +41,7 @@ public sealed class Contact : ArchivableEntity, IAuditable, IHasExtraFields, IEr
 
     public LeadSource? Source { get; private set; }
 
-    public IReadOnlyDictionary<string, string> ExtraFields { get; private set; } = new Dictionary<string, string>();
+    public IReadOnlyDictionary<string, PropertyValue> CustomProperties { get; private set; } = CustomPropertyValues.Empty;
 
     /// <summary>Postal address (iteration 5 decision 14).</summary>
     public Address Address { get; private set; } = Address.Empty;
@@ -108,10 +109,12 @@ public sealed class Contact : ArchivableEntity, IAuditable, IHasExtraFields, IEr
     }
 
     /// <summary>
-    /// Sets or removes (blank value) an additional field, e.g. <c>HubSpotRecordId</c> from the CSV import (SPEC 2.2).
-    /// A new dictionary is assigned, so the change tracker sees the jsonb value as modified.
+    /// Sets or removes (<c>null</c> or blank) the value of a custom property (SPEC 2.7). A new dictionary is assigned,
+    /// so the change tracker sees the jsonb value as modified.
     /// </summary>
-    public void SetExtraField(string key, string? value) => ExtraFields = ExtraFieldValues.With(ExtraFields, key, value);
+    /// <exception cref="ArgumentException">The property does not belong to a contact or the value does not fit it.</exception>
+    public void SetCustomProperty(ICustomProperty property, PropertyValue? value) =>
+        CustomProperties = CustomPropertyValues.With(CustomProperties, PropertyEntityType.Contact, property, value);
 
     /// <summary>
     /// Records the GDPR erasure (US-20) before the contact is removed; contacts are deleted only this way.

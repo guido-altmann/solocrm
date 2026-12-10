@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using SoloCrm.Application.Abstractions;
 using SoloCrm.Application.Features.Common;
 using SoloCrm.Application.Features.Organizations;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Domain.Organizations;
 using SoloCrm.Domain.Tags;
 
@@ -92,12 +93,13 @@ public static class ImportOrganizations
             var organizations = await db.Organizations.AsNoTracking()
                 .OrderBy(o => o.IsArchived)
                 .ThenBy(o => o.CreatedAt)
-                .Select(o => new { o.Id, o.Name, o.ExtraFields })
+                .Select(o => new { o.Id, o.Name, o.CustomProperties })
                 .ToListAsync(cancellationToken);
             foreach (var organization in organizations)
             {
                 state.Organizations.TryAdd(NameKey(organization.Name), organization.Id);
-                if (organization.ExtraFields.TryGetValue(ImportMapping.HubSpotRecordIdKey, out var hubSpotId))
+                if (organization.CustomProperties.TryGetValue(SystemProperties.HubSpotRecordIdKey, out var hubSpotValue)
+                    && hubSpotValue.ToInvariantString() is var hubSpotId)
                 {
                     state.Organizations.TryAdd(HubSpotKey(hubSpotId), organization.Id);
                 }
@@ -139,6 +141,11 @@ public static class ImportOrganizations
             if (tagName is not null && tagName.Length > Tag.NameMaxLength)
             {
                 return new RowResult.Failed($"Der Tag darf höchstens {Tag.NameMaxLength} Zeichen lang sein.");
+            }
+
+            if (hubSpotId is not null && hubSpotId.Length > PropertyFormat.TextMaxLength)
+            {
+                return new RowResult.Failed($"Die HubSpot-ID darf höchstens {PropertyFormat.TextMaxLength} Zeichen lang sein.");
             }
 
             if (!ImportAddress.TryRead(mapping, row, out var address, out var addressError))
@@ -195,7 +202,7 @@ public static class ImportOrganizations
 
             if (hubSpotId is not null)
             {
-                organization.SetExtraField(ImportMapping.HubSpotRecordIdKey, hubSpotId);
+                organization.SetCustomProperty(SystemProperties.OrganizationHubSpotRecordId, PropertyValue.Of(hubSpotId));
             }
 
             if (tagName is not null)

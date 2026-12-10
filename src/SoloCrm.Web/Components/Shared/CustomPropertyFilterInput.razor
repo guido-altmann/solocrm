@@ -1,0 +1,103 @@
+@using SoloCrm.Application.Abstractions
+@using SoloCrm.Application.Features.CustomProperties
+@using SoloCrm.Domain.CustomProperties
+@inject IQueryHandler<GetPropertyDefinitions.Query, GetPropertyDefinitions.Result> GetDefinitionsHandler
+
+@* List filter „Feld“ (SPEC 2.7): choose a custom property and a condition – an option for select lists, „ja“/„nein“
+   for checkboxes, „ausgefüllt“/„leer“ for every type. Active filters are chips and AND-combined. Hidden while the
+   entity type has no custom properties. *@
+@if (_definitions.Count > 0)
+{
+    <MudStack Row="true" Wrap="Wrap.Wrap" AlignItems="AlignItems.End" Spacing="2" data-testid="property-filter">
+        <MudSelect T="PropertyDefinitionItem" Value="_definition" ValueChanged="OnDefinitionChanged" Label="Feld" Dense="true"
+                   ToStringFunc="d => d?.Label ?? string.Empty" Style="min-width: 160px; max-width: 220px;" Clearable="true">
+            @foreach (var definition in _definitions)
+            {
+                <MudSelectItem T="PropertyDefinitionItem" Value="definition">@definition.Label</MudSelectItem>
+            }
+        </MudSelect>
+        @if (_definition is not null)
+        {
+            <MudSelect T="Choice" Value="null" ValueChanged="OnChoiceChanged" Label="Bedingung" Dense="true"
+                       ToStringFunc="c => c?.Text ?? string.Empty" Style="min-width: 140px; max-width: 220px;">
+                @foreach (var choice in ChoicesFor(_definition))
+                {
+                    <MudSelectItem T="Choice" Value="choice">@choice.Text</MudSelectItem>
+                }
+            </MudSelect>
+        }
+        @foreach (var filter in Filters)
+        {
+            <MudChip T="string" Size="Size.Small" OnClose="() => RemoveAsync(filter)" CloseIcon="@Icons.Material.Filled.Close"
+                     Class="mb-1">
+                @Describe(filter)
+            </MudChip>
+        }
+    </MudStack>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public PropertyEntityType EntityType { get; set; }
+
+    [Parameter]
+    public IReadOnlyList<CustomPropertyFilter> Filters { get; set; } = [];
+
+    [Parameter]
+    public EventCallback<IReadOnlyList<CustomPropertyFilter>> FiltersChanged { get; set; }
+
+    /// <summary>A condition as offered in the second list.</summary>
+    public sealed record Choice(string Text, CustomPropertyFilterKind Kind, PropertyValue? Value = null);
+
+    private IReadOnlyList<PropertyDefinitionItem> _definitions = [];
+    private PropertyDefinitionItem? _definition;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var result = await GetDefinitionsHandler.Handle(new GetPropertyDefinitions.Query(EntityType), CancellationToken.None);
+        _definitions = result.IsSuccess ? result.Value.Items : [];
+    }
+
+    public static IReadOnlyList<Choice> ChoicesFor(PropertyDefinitionItem definition)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        return definition.Type switch
+        {
+            PropertyType.Boolean => [new("ja", CustomPropertyFilterKind.Filled), new("nein", CustomPropertyFilterKind.Empty)],
+            PropertyType.Select =>
+            [
+                .. definition.Options.Select(o => new Choice(o, CustomPropertyFilterKind.Equals, PropertyValue.Of(o))),
+                new("ausgefüllt", CustomPropertyFilterKind.Filled),
+                new("leer", CustomPropertyFilterKind.Empty),
+            ],
+            _ => [new("ausgefüllt", CustomPropertyFilterKind.Filled), new("leer", CustomPropertyFilterKind.Empty)],
+        };
+    }
+
+    private void OnDefinitionChanged(PropertyDefinitionItem? definition) => _definition = definition;
+
+    private async Task OnChoiceChanged(Choice? choice)
+    {
+        if (_definition is null || choice is null)
+        {
+            return;
+        }
+
+        var filter = new CustomPropertyFilter(_definition.Key, choice.Kind, choice.Value);
+        _definition = null;
+        // One condition per property: a new choice replaces the previous one.
+        await FiltersChanged.InvokeAsync([.. Filters.Where(f => f.Key != filter.Key), filter]);
+    }
+
+    private Task RemoveAsync(CustomPropertyFilter filter) =>
+        FiltersChanged.InvokeAsync([.. Filters.Where(f => f != filter)]);
+
+    private string Describe(CustomPropertyFilter filter)
+    {
+        var definition = _definitions.FirstOrDefault(d => d.Key == filter.Key);
+        var choice = definition is null
+            ? null
+            : ChoicesFor(definition).FirstOrDefault(c => c.Kind == filter.Kind && c.Value == filter.Value);
+        return $"{definition?.Label ?? filter.Key}: {choice?.Text ?? filter.Value?.ToInvariantString()}";
+    }
+}

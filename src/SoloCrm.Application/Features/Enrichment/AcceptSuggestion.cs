@@ -4,6 +4,7 @@ using SoloCrm.Application.Abstractions;
 using SoloCrm.Application.Features.Organizations;
 using SoloCrm.Domain.Activities;
 using SoloCrm.Domain.Common;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Domain.Enrichment;
 using SoloCrm.Domain.Organizations;
 
@@ -11,7 +12,7 @@ namespace SoloCrm.Application.Features.Enrichment;
 
 /// <summary>
 /// Applies one suggestion to the organization (ADR-016): name, address, phone and e-mail through the regular fields, legal
-/// form, register, managing directors and VAT id as extra fields, the company profile as a note with the origin
+/// form, register, managing directors and VAT id as system custom properties, the company profile as a note with the origin
 /// <see cref="ActivityOrigin.Enrichment"/>. The accepted suggestion remains as provenance (source, time, confidence).
 /// </summary>
 public static class AcceptSuggestion
@@ -123,12 +124,14 @@ public static class AcceptSuggestion
                     return true;
 
                 default:
-                    if (EnrichmentFieldKeys.ExtraFieldKey(suggestion.Field) is not { } key)
+                    if (EnrichmentFieldKeys.SystemProperty(suggestion.Field) is not { } property
+                        || !property.Format.TryNormalize(PropertyValue.Of(value), out var normalized, out _)
+                        || normalized is null)
                     {
                         return false;
                     }
 
-                    organization.SetExtraField(key, value);
+                    organization.SetCustomProperty(property, normalized);
                     return true;
             }
         }

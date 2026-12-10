@@ -4,6 +4,7 @@ using SoloCrm.Domain.ApiKeys;
 using SoloCrm.Domain.CalendarFeeds;
 using SoloCrm.Domain.Auditing;
 using SoloCrm.Domain.Contacts;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Domain.Enrichment;
 using SoloCrm.Domain.Mail;
 using SoloCrm.Domain.Nextcloud;
@@ -36,6 +37,9 @@ public interface ICrmDbContext : IAsyncDisposable, IDisposable
     DbSet<TaskItem> Tasks { get; }
 
     DbSet<Tag> Tags { get; }
+
+    /// <summary>Definitions of the custom properties (SPEC 2.7).</summary>
+    DbSet<PropertyDefinition> PropertyDefinitions { get; }
 
     DbSet<ContactTag> ContactTags { get; }
 
@@ -75,6 +79,18 @@ public interface ICrmDbContext : IAsyncDisposable, IDisposable
     /// since (GDPR export and erasure, US-19/US-20).
     /// </summary>
     IQueryable<Guid> AuditedRecordIds(string entityType, string foreignKey, Guid principalId);
+
+    /// <summary>
+    /// Ids of the records of <paramref name="entityType"/> (archived included) whose custom properties meet
+    /// <paramref name="condition"/> (SPEC 2.7); composable into further queries, e.g. <c>ids.Contains(c.Id)</c>.
+    /// </summary>
+    IQueryable<Guid> RecordIdsWithCustomProperty(PropertyEntityType entityType, CustomPropertyCondition condition);
+
+    /// <summary>
+    /// The distinct keys stored in the custom properties of <paramref name="entityType"/>'s records (archived included),
+    /// defined or not (SPEC 2.7).
+    /// </summary>
+    IQueryable<string> StoredCustomPropertyKeys(PropertyEntityType entityType);
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

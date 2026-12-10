@@ -29,7 +29,7 @@ public sealed class GdprHandlerTests(PostgresFixture postgres) : HandlerTest(pos
         var result = await QueryAsync<ExportContactData.Query, ExportContactData.Result>(new ExportContactData.Query(data.ContactId));
 
         var export = result.Value;
-        export.FormatVersion.Should().Be(1);
+        export.FormatVersion.Should().Be(2);
         export.ExportedAt.Should().Be(Time.GetUtcNow());
         export.Contact.Email.Should().Be("ada@example.test");
         export.Contact.Address.City.Should().Be("London");
@@ -131,7 +131,7 @@ public sealed class GdprHandlerTests(PostgresFixture postgres) : HandlerTest(pos
         using var json = JsonDocument.Parse(ExportContactData.ToJson(export));
 
         var root = json.RootElement;
-        root.GetProperty("formatVersion").GetInt32().Should().Be(1);
+        root.GetProperty("formatVersion").GetInt32().Should().Be(2);
         root.GetProperty("exportedAt").GetString().Should().Be("2026-09-29T08:01:00.000Z");
         root.GetProperty("contact").GetProperty("organization").GetProperty("type").GetString().Should().Be("other");
         root.GetProperty("activities")[0].GetProperty("type").GetString().Should().Be("call");

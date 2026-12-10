@@ -54,7 +54,7 @@ public enum ImportField
     /// <summary>The column value becomes a tag (existing tags are reused regardless of case).</summary>
     Tag,
 
-    /// <summary>Stored in <c>ExtraFields</c>; identifies records on a repeated import.</summary>
+    /// <summary>Stored in the system custom property <c>HubSpotRecordId</c>; identifies records on a repeated import.</summary>
     HubSpotRecordId,
 }
 
@@ -108,8 +108,6 @@ public sealed record ImportMapping(
     ImportTemplate Template = ImportTemplate.Generic,
     ImportTarget Target = ImportTarget.Contacts)
 {
-    public const string HubSpotRecordIdKey = "HubSpotRecordId";
-
     public FieldMapping? For(ImportField field) => Fields.FirstOrDefault(f => f.Field == field && f.Column is not null);
 
     /// <summary>The value of <paramref name="field"/> in <paramref name="row"/>, falling back to the second column.</summary>

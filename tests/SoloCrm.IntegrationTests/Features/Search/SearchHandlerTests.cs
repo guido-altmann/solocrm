@@ -1,7 +1,9 @@
+using Microsoft.EntityFrameworkCore;
 using SoloCrm.Application.Abstractions;
 using SoloCrm.Application.Features.Contacts;
 using SoloCrm.Application.Features.Opportunities;
 using SoloCrm.Application.Features.Organizations;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Domain.Opportunities;
 using SoloCrm.Domain.Organizations;
 using SearchFeature = SoloCrm.Application.Features.Search.Search;
@@ -125,6 +127,26 @@ public sealed class SearchHandlerTests(PostgresFixture postgres) : HandlerTest(p
         var result = await QueryAsync<SearchOpportunities.Query, SearchOpportunities.Result>(new SearchOpportunities.Query("Kubernetis"));
 
         result.Value.Items.Select(o => o.Id).Should().Equal(open);
+    }
+
+    [Fact]
+    public async Task Search_CustomPropertyValues_FindsTextAndNumbers()
+    {
+        var organizationId = await CreateOrganizationAsync("Contoso");
+        var opportunityId = (await SendAsync<CreateOpportunity.Command, CreateOpportunity.Result>(
+            new CreateOpportunity.Command("Migration"))).Value.Id;
+        var budget = PropertyDefinition.Create(PropertyEntityType.Opportunity, "budget", "Budget", PropertyType.Number, null, 0);
+        await using (var db = OpenDb())
+        {
+            (await db.Organizations.SingleAsync(o => o.Id == organizationId, Ct))
+                .SetCustomProperty(SystemProperties.VatId, PropertyValue.Of("DE123456789"));
+            (await db.Opportunities.SingleAsync(o => o.Id == opportunityId, Ct))
+                .SetCustomProperty(budget, PropertyValue.Of(48_500m));
+            await db.SaveChangesAsync(Ct);
+        }
+
+        (await SearchAsync("de123456789")).Organizations.Select(o => o.Id).Should().Equal(organizationId);
+        (await SearchAsync("48500")).Opportunities.Select(o => o.Id).Should().Equal(opportunityId);
     }
 
     private async Task<SearchFeature.Result> SearchAsync(string text) =>

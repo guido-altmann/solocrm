@@ -4,6 +4,7 @@
 @using SoloCrm.Application.Features.Opportunities
 @using SoloCrm.Application.Features.Timeline
 @using SoloCrm.Domain.Common
+@using SoloCrm.Domain.CustomProperties
 @using SoloCrm.Domain.Contacts
 @implements IDisposable
 @inject IQueryHandler<GetContact.Query, GetContact.Result> GetContactHandler
@@ -90,6 +91,8 @@ else
                         <InlineAddress Value="_contact.Address" Save="@(a => SaveAsync(c => c with { Address = a }))" />
                     </MudStack>
                 </MudPaper>
+
+                <CustomPropertiesCard EntityType="PropertyEntityType.Contact" RecordId="Id" />
 
                 <MudPaper Outlined="true" Class="pa-4">
                     <MudText Typo="Typo.h6" Class="mb-2">Tags</MudText>

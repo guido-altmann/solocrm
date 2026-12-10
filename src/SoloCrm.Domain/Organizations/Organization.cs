@@ -1,11 +1,12 @@
 using SoloCrm.Domain.Common;
+using SoloCrm.Domain.CustomProperties;
 
 namespace SoloCrm.Domain.Organizations;
 
 /// <summary>
 /// A company: end client, agency, partner or other (SPEC 2.3).
 /// </summary>
-public sealed class Organization : ArchivableEntity, IAuditable, IHasExtraFields
+public sealed class Organization : ArchivableEntity, IAuditable, IHasCustomProperties
 {
     public const int NameMaxLength = 200;
     public const int WebsiteMaxLength = 500;
@@ -43,7 +44,7 @@ public sealed class Organization : ArchivableEntity, IAuditable, IHasExtraFields
     /// <summary>Free-text master note; the history lives in activities.</summary>
     public string? Notes { get; private set; }
 
-    public IReadOnlyDictionary<string, string> ExtraFields { get; private set; } = new Dictionary<string, string>();
+    public IReadOnlyDictionary<string, PropertyValue> CustomProperties { get; private set; } = CustomPropertyValues.Empty;
 
     public static Organization Create(
         string name,
@@ -73,8 +74,13 @@ public sealed class Organization : ArchivableEntity, IAuditable, IHasExtraFields
         Apply(type, website, address, notes, phone, email);
     }
 
-    /// <summary>Sets or removes (blank value) an additional field, e.g. <c>HubSpotRecordId</c> from the CSV import.</summary>
-    public void SetExtraField(string key, string? value) => ExtraFields = ExtraFieldValues.With(ExtraFields, key, value);
+    /// <summary>
+    /// Sets or removes (<c>null</c> or blank) the value of a custom property (SPEC 2.7). A new dictionary is assigned,
+    /// so the change tracker sees the jsonb value as modified.
+    /// </summary>
+    /// <exception cref="ArgumentException">The property does not belong to an organization or the value does not fit it.</exception>
+    public void SetCustomProperty(ICustomProperty property, PropertyValue? value) =>
+        CustomProperties = CustomPropertyValues.With(CustomProperties, PropertyEntityType.Organization, property, value);
 
     private void Apply(OrganizationType type, string? website, Address? address, string? notes, string? phone, string? email)
     {

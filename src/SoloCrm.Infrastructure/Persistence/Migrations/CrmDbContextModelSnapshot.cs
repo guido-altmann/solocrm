@@ -18,7 +18,7 @@ partial class CrmDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261209083753_AddPricingOnSiteAmount";
+    public override string LastMigrationId => "20261209161554_AddPropertyDefinitions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -545,16 +545,16 @@ partial class CrmDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created_at");
 
-                b.Property<string>("Email")
-                    .HasColumnType("citext")
-                    .HasColumnName("email");
-
-                b.Property<string>("ExtraFields")
+                b.Property<string>("CustomProperties")
                     .IsRequired()
                     .ValueGeneratedOnAdd()
                     .HasColumnType("jsonb")
-                    .HasColumnName("extra_fields")
+                    .HasColumnName("custom_properties")
                     .HasDefaultValueSql("'{}'::jsonb");
+
+                b.Property<string>("Email")
+                    .HasColumnType("citext")
+                    .HasColumnName("email");
 
                 b.Property<string>("FirstName")
                     .HasMaxLength(100)
@@ -599,7 +599,7 @@ partial class CrmDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("tsvector")
                     .HasColumnName("search_vector")
-                    .HasComputedColumnSql("setweight(to_tsvector('simple', coalesce(first_name, '')), 'A') || setweight(to_tsvector('simple', coalesce(last_name, '')), 'A') || setweight(to_tsvector('simple', coalesce(regexp_replace(email::text, '[@./:?#=&_+-]+', ' ', 'g'), '')), 'B')", true);
+                    .HasComputedColumnSql("setweight(to_tsvector('simple', coalesce(first_name, '')), 'A') || setweight(to_tsvector('simple', coalesce(last_name, '')), 'A') || setweight(to_tsvector('simple', coalesce(regexp_replace(email::text, '[@./:?#=&_+-]+', ' ', 'g'), '')), 'B') || setweight(jsonb_to_tsvector('simple', custom_properties, '[\"string\", \"numeric\"]'), 'C')", true);
 
                 b.Property<string>("Source")
                     .HasMaxLength(20)
@@ -648,6 +648,11 @@ partial class CrmDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id")
                     .HasName("pk_contacts");
 
+                var index = b.HasIndex("CustomProperties")
+                    .HasDatabaseName("ix_contacts_custom_properties");
+
+                NpgsqlIndexBuilderExtensions.HasMethod(index, "gin");
+
                 b.HasIndex("Email")
                     .IsUnique()
                     .HasDatabaseName("ix_contacts_email");
@@ -655,22 +660,182 @@ partial class CrmDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("OrganizationId")
                     .HasDatabaseName("ix_contacts_organization_id");
 
-                var index = b.HasIndex("SearchVector")
+                var index0 = b.HasIndex("SearchVector")
                     .HasDatabaseName("ix_contacts_search_vector");
 
-                NpgsqlIndexBuilderExtensions.HasMethod(index, "gin");
+                NpgsqlIndexBuilderExtensions.HasMethod(index0, "gin");
 
-                var index0 = b.HasIndex(new[] { "SearchName" }, "ix_contacts_search_name_trgm")
+                var index1 = b.HasIndex(new[] { "SearchName" }, "ix_contacts_search_name_trgm")
                     .HasDatabaseName("ix_contacts_search_name_trgm");
 
-                NpgsqlIndexBuilderExtensions.HasMethod(index0, "gin");
-                NpgsqlIndexBuilderExtensions.HasOperators(index0, new[] { "gin_trgm_ops" });
+                NpgsqlIndexBuilderExtensions.HasMethod(index1, "gin");
+                NpgsqlIndexBuilderExtensions.HasOperators(index1, new[] { "gin_trgm_ops" });
 
                 b.ToTable("contacts", t =>
                     {
                         t.HasCheckConstraint("ck_contacts_email_length", "char_length(email) <= 320");
 
                         t.HasCheckConstraint("ck_contacts_name_required", "first_name IS NOT NULL OR last_name IS NOT NULL");
+                    });
+            });
+
+        modelBuilder.Entity("SoloCrm.Domain.CustomProperties.PropertyDefinition", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid")
+                    .HasColumnName("id");
+
+                b.Property<DateTimeOffset>("CreatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("created_at");
+
+                b.Property<string>("EntityType")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("entity_type");
+
+                b.Property<bool>("IsSystem")
+                    .HasColumnType("boolean")
+                    .HasColumnName("is_system");
+
+                b.Property<string>("Key")
+                    .IsRequired()
+                    .HasMaxLength(50)
+                    .HasColumnType("character varying(50)")
+                    .HasColumnName("key");
+
+                b.Property<string>("Label")
+                    .IsRequired()
+                    .HasColumnType("citext")
+                    .HasColumnName("label");
+
+                b.PrimitiveCollection<string[]>("Options")
+                    .IsRequired()
+                    .HasColumnType("text[]")
+                    .HasColumnName("options");
+
+                b.Property<int>("SortOrder")
+                    .HasColumnType("integer")
+                    .HasColumnName("sort_order");
+
+                b.Property<string>("Type")
+                    .IsRequired()
+                    .HasMaxLength(20)
+                    .HasColumnType("character varying(20)")
+                    .HasColumnName("type");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone")
+                    .HasColumnName("updated_at");
+
+                b.HasKey("Id")
+                    .HasName("pk_property_definitions");
+
+                b.HasIndex("EntityType", "Key")
+                    .IsUnique()
+                    .HasDatabaseName("ix_property_definitions_entity_type_key");
+
+                b.HasIndex("EntityType", "Label")
+                    .IsUnique()
+                    .HasDatabaseName("ix_property_definitions_entity_type_label");
+
+                b.ToTable("property_definitions", t =>
+                    {
+                        t.HasCheckConstraint("ck_property_definitions_label_length", "char_length(label) <= 100");
+                    });
+
+                b.HasData(
+                    new
+                    {
+                        Id = new Guid("0199a000-0000-7000-8001-000000000001"),
+                        CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 9, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                        EntityType = "Contact",
+                        IsSystem = true,
+                        Key = "HubSpotRecordId",
+                        Label = "HubSpot-ID",
+                        Options = new string[0],
+                        SortOrder = 0,
+                        Type = "Text",
+                        UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 9, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
+                    },
+                    new
+                    {
+                        Id = new Guid("0199a000-0000-7000-8001-000000000002"),
+                        CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 9, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                        EntityType = "Organization",
+                        IsSystem = true,
+                        Key = "LegalForm",
+                        Label = "Rechtsform",
+                        Options = new string[0],
+                        SortOrder = 0,
+                        Type = "Text",
+                        UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 9, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
+                    },
+                    new
+                    {
+                        Id = new Guid("0199a000-0000-7000-8001-000000000003"),
+                        CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 9, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                        EntityType = "Organization",
+                        IsSystem = true,
+                        Key = "RegisterCourt",
+                        Label = "Registergericht",
+                        Options = new string[0],
+                        SortOrder = 1,
+                        Type = "Text",
+                        UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 9, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
+                    },
+                    new
+                    {
+                        Id = new Guid("0199a000-0000-7000-8001-000000000004"),
+                        CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 9, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                        EntityType = "Organization",
+                        IsSystem = true,
+                        Key = "RegisterNumber",
+                        Label = "Registernummer",
+                        Options = new string[0],
+                        SortOrder = 2,
+                        Type = "Text",
+                        UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 9, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
+                    },
+                    new
+                    {
+                        Id = new Guid("0199a000-0000-7000-8001-000000000005"),
+                        CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 9, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                        EntityType = "Organization",
+                        IsSystem = true,
+                        Key = "ManagingDirectors",
+                        Label = "Geschäftsführung",
+                        Options = new string[0],
+                        SortOrder = 3,
+                        Type = "LongText",
+                        UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 9, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
+                    },
+                    new
+                    {
+                        Id = new Guid("0199a000-0000-7000-8001-000000000006"),
+                        CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 9, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                        EntityType = "Organization",
+                        IsSystem = true,
+                        Key = "VatId",
+                        Label = "USt-IdNr.",
+                        Options = new string[0],
+                        SortOrder = 4,
+                        Type = "Text",
+                        UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 9, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
+                    },
+                    new
+                    {
+                        Id = new Guid("0199a000-0000-7000-8001-000000000007"),
+                        CreatedAt = new DateTimeOffset(new DateTime(2026, 12, 9, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0)),
+                        EntityType = "Organization",
+                        IsSystem = true,
+                        Key = "HubSpotRecordId",
+                        Label = "HubSpot-ID",
+                        Options = new string[0],
+                        SortOrder = 5,
+                        Type = "Text",
+                        UpdatedAt = new DateTimeOffset(new DateTime(2026, 12, 9, 0, 0, 0, 0, DateTimeKind.Unspecified), new TimeSpan(0, 0, 0, 0, 0))
                     });
             });
 
@@ -1119,11 +1284,11 @@ partial class CrmDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created_at");
 
-                b.Property<string>("ExtraFields")
+                b.Property<string>("CustomProperties")
                     .IsRequired()
                     .ValueGeneratedOnAdd()
                     .HasColumnType("jsonb")
-                    .HasColumnName("extra_fields")
+                    .HasColumnName("custom_properties")
                     .HasDefaultValueSql("'{}'::jsonb");
 
                 b.Property<bool>("IsArchived")
@@ -1151,7 +1316,7 @@ partial class CrmDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("tsvector")
                     .HasColumnName("search_vector")
-                    .HasComputedColumnSql("setweight(to_tsvector('simple', coalesce(title, '')), 'A')", true);
+                    .HasComputedColumnSql("setweight(to_tsvector('simple', coalesce(title, '')), 'A') || setweight(jsonb_to_tsvector('simple', custom_properties, '[\"string\", \"numeric\"]'), 'C')", true);
 
                 b.Property<string>("Source")
                     .HasMaxLength(20)
@@ -1227,22 +1392,27 @@ partial class CrmDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("ClientOrganizationId")
                     .HasDatabaseName("ix_opportunities_client_organization_id");
 
+                var index = b.HasIndex("CustomProperties")
+                    .HasDatabaseName("ix_opportunities_custom_properties");
+
+                NpgsqlIndexBuilderExtensions.HasMethod(index, "gin");
+
                 b.HasIndex("PrimaryContactId")
                     .HasDatabaseName("ix_opportunities_primary_contact_id");
 
-                var index = b.HasIndex("SearchVector")
+                var index0 = b.HasIndex("SearchVector")
                     .HasDatabaseName("ix_opportunities_search_vector");
 
-                NpgsqlIndexBuilderExtensions.HasMethod(index, "gin");
+                NpgsqlIndexBuilderExtensions.HasMethod(index0, "gin");
 
                 b.HasIndex("StageId")
                     .HasDatabaseName("ix_opportunities_stage_id");
 
-                var index0 = b.HasIndex(new[] { "Title" }, "ix_opportunities_title_trgm")
+                var index1 = b.HasIndex(new[] { "Title" }, "ix_opportunities_title_trgm")
                     .HasDatabaseName("ix_opportunities_title_trgm");
 
-                NpgsqlIndexBuilderExtensions.HasMethod(index0, "gin");
-                NpgsqlIndexBuilderExtensions.HasOperators(index0, new[] { "gin_trgm_ops" });
+                NpgsqlIndexBuilderExtensions.HasMethod(index1, "gin");
+                NpgsqlIndexBuilderExtensions.HasOperators(index1, new[] { "gin_trgm_ops" });
 
                 b.ToTable("opportunities", t =>
                     {
@@ -1360,16 +1530,16 @@ partial class CrmDbContextModelSnapshot : ModelSnapshot
                     .HasColumnType("timestamp with time zone")
                     .HasColumnName("created_at");
 
-                b.Property<string>("Email")
-                    .HasColumnType("citext")
-                    .HasColumnName("email");
-
-                b.Property<string>("ExtraFields")
+                b.Property<string>("CustomProperties")
                     .IsRequired()
                     .ValueGeneratedOnAdd()
                     .HasColumnType("jsonb")
-                    .HasColumnName("extra_fields")
+                    .HasColumnName("custom_properties")
                     .HasDefaultValueSql("'{}'::jsonb");
+
+                b.Property<string>("Email")
+                    .HasColumnType("citext")
+                    .HasColumnName("email");
 
                 b.Property<bool>("IsArchived")
                     .HasColumnType("boolean")
@@ -1394,7 +1564,7 @@ partial class CrmDbContextModelSnapshot : ModelSnapshot
                     .ValueGeneratedOnAddOrUpdate()
                     .HasColumnType("tsvector")
                     .HasColumnName("search_vector")
-                    .HasComputedColumnSql("setweight(to_tsvector('simple', coalesce(name, '')), 'A') || setweight(to_tsvector('simple', coalesce(regexp_replace(website, '[@./:?#=&_+-]+', ' ', 'g'), '')), 'B') || setweight(to_tsvector('simple', coalesce(city, '')), 'B')", true);
+                    .HasComputedColumnSql("setweight(to_tsvector('simple', coalesce(name, '')), 'A') || setweight(to_tsvector('simple', coalesce(regexp_replace(website, '[@./:?#=&_+-]+', ' ', 'g'), '')), 'B') || setweight(to_tsvector('simple', coalesce(city, '')), 'B') || setweight(jsonb_to_tsvector('simple', custom_properties, '[\"string\", \"numeric\"]'), 'C')", true);
 
                 b.Property<string>("Type")
                     .IsRequired()
@@ -1449,19 +1619,24 @@ partial class CrmDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id")
                     .HasName("pk_organizations");
 
-                b.HasIndex("Name")
-                    .HasDatabaseName("ix_organizations_name");
-
-                var index = b.HasIndex("SearchVector")
-                    .HasDatabaseName("ix_organizations_search_vector");
+                var index = b.HasIndex("CustomProperties")
+                    .HasDatabaseName("ix_organizations_custom_properties");
 
                 NpgsqlIndexBuilderExtensions.HasMethod(index, "gin");
 
-                var index0 = b.HasIndex(new[] { "Name" }, "ix_organizations_name_trgm")
-                    .HasDatabaseName("ix_organizations_name_trgm");
+                b.HasIndex("Name")
+                    .HasDatabaseName("ix_organizations_name");
+
+                var index0 = b.HasIndex("SearchVector")
+                    .HasDatabaseName("ix_organizations_search_vector");
 
                 NpgsqlIndexBuilderExtensions.HasMethod(index0, "gin");
-                NpgsqlIndexBuilderExtensions.HasOperators(index0, new[] { "gin_trgm_ops" });
+
+                var index1 = b.HasIndex(new[] { "Name" }, "ix_organizations_name_trgm")
+                    .HasDatabaseName("ix_organizations_name_trgm");
+
+                NpgsqlIndexBuilderExtensions.HasMethod(index1, "gin");
+                NpgsqlIndexBuilderExtensions.HasOperators(index1, new[] { "gin_trgm_ops" });
 
                 b.ToTable("organizations", t =>
                     {

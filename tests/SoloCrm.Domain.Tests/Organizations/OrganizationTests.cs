@@ -13,7 +13,7 @@ public sealed class OrganizationTests
         organization.Name.Should().Be("Contoso");
         organization.Type.Should().Be(OrganizationType.Other);
         organization.Website.Should().BeNull();
-        organization.ExtraFields.Should().BeEmpty();
+        organization.CustomProperties.Should().BeEmpty();
         organization.DomainEvents.Should().ContainSingle().Which.Should().Be(new OrganizationCreated(organization.Id));
     }
 

@@ -1,0 +1,35 @@
+@using SoloCrm.Application.Abstractions
+
+@* Inline decimal field (US-14); empty means „not set“. Saves on Enter or when leaving the input. *@
+<InlineField Label="@Label" Field="@Field" IsEmpty="Value is null" OnBeginEdit="() => _draft = Value" Save="SaveAsync">
+    <Display>@Display</Display>
+    <Editor>
+        <MudNumericField T="decimal?" @bind-Value="_draft" Immediate="true" AutoFocus="true" Margin="Margin.Dense" HideSpinButtons="true"
+                         aria-label="@Label" Error="context.HasError" Class="mt-0" Culture="@German"
+                         OnBlur="() => context.SaveAsync(refocus: false)" />
+    </Editor>
+</InlineField>
+
+@code {
+    private static readonly System.Globalization.CultureInfo German = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+
+    [Parameter, EditorRequired]
+    public string Label { get; set; } = "";
+
+    [Parameter]
+    public string? Field { get; set; }
+
+    [Parameter]
+    public decimal? Value { get; set; }
+
+    /// <summary>The formatted value shown outside edit mode.</summary>
+    [Parameter]
+    public string? Display { get; set; }
+
+    [Parameter, EditorRequired]
+    public Func<decimal?, Task<Error?>> Save { get; set; } = default!;
+
+    private decimal? _draft;
+
+    private Task<Error?> SaveAsync() => _draft == Value ? Task.FromResult<Error?>(null) : Save(_draft);
+}

@@ -1,10 +1,12 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using SoloCrm.Application.Abstractions;
+using SoloCrm.Application.Features.CustomProperties;
 using SoloCrm.Application.Features.Search;
 using SoloCrm.Application.Features.Tags;
 using SoloCrm.Domain.Common;
 using SoloCrm.Domain.Contacts;
+using SoloCrm.Domain.CustomProperties;
 
 namespace SoloCrm.Application.Features.Contacts;
 
@@ -34,7 +36,8 @@ public static class GetContacts
         bool SortDescending = false,
         int PageIndex = 0,
         int PageSize = DefaultPageSize,
-        IReadOnlyCollection<Guid>? TagIds = null) : IPagedQuery;
+        IReadOnlyCollection<Guid>? TagIds = null,
+        IReadOnlyCollection<CustomPropertyFilter>? CustomPropertyFilters = null) : IPagedQuery;
 
     public sealed record Item(
         Guid Id,
@@ -48,7 +51,8 @@ public static class GetContacts
         LeadSource? Source,
         bool IsArchived,
         DateTimeOffset CreatedAt,
-        IReadOnlyList<TagRef> Tags);
+        IReadOnlyList<TagRef> Tags,
+        IReadOnlyDictionary<string, PropertyValue>? CustomProperties = null);
 
     public sealed record Result(IReadOnlyList<Item> Items, int TotalCount);
 
@@ -98,6 +102,16 @@ public static class GetContacts
                 contacts = contacts.Where(c => db.ContactTags.Any(t => t.ContactId == c.Id && tagIds.Contains(t.TagId)));
             }
 
+            // Custom property filters are AND-combined (SPEC 2.7).
+            var filtered = await CustomPropertyFilters.ApplyAsync(
+                db, contacts, PropertyEntityType.Contact, query.CustomPropertyFilters, cancellationToken);
+            if (filtered.IsFailure)
+            {
+                return filtered.Error;
+            }
+
+            contacts = filtered.Value;
+
             var term = SearchTerm.Parse(query.Search);
             if (term is not null)
             {
@@ -130,7 +144,8 @@ public static class GetContacts
                         .Where(t => t.ContactId == c.Id)
                         .OrderBy(t => t.Tag!.Name)
                         .Select(t => new TagRef(t.TagId, t.Tag!.Name, t.Tag.Color))
-                        .ToList()))
+                        .ToList(),
+                    c.CustomProperties))
                 .ToListAsync(cancellationToken);
 
             return new Result(items, totalCount);

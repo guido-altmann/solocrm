@@ -1,7 +1,9 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using SoloCrm.Application.Abstractions;
+using SoloCrm.Application.Features.CustomProperties;
 using SoloCrm.Domain.Common;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Domain.Opportunities;
 
 namespace SoloCrm.Application.Features.Opportunities;
@@ -27,7 +29,8 @@ public static class CreateOpportunity
         int? RemotePercentage = null,
         LeadSource? Source = null,
         DateOnly? ReceivedOn = null,
-        decimal? OnSiteAmount = null) : IOpportunityFields;
+        decimal? OnSiteAmount = null,
+        IReadOnlyDictionary<string, PropertyValue?>? CustomProperties = null) : IOpportunityFields;
 
     public sealed record Result(Guid Id);
 
@@ -51,6 +54,13 @@ public static class CreateOpportunity
             }
 
             await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
+
+            var customProperties = await CustomPropertyRules.NormalizeAsync(
+                db, PropertyEntityType.Opportunity, command.CustomProperties, CustomPropertyRules.ErrorPrefix, cancellationToken);
+            if (customProperties.IsFailure)
+            {
+                return customProperties.Error;
+            }
 
             var stage = command.StageId is { } stageId
                 ? await db.Stages.SingleOrDefaultAsync(s => s.Id == stageId, cancellationToken)
@@ -78,6 +88,7 @@ public static class CreateOpportunity
             var opportunity = Opportunity.Create(command.Title!, stage, command.ReceivedOn ?? clock.Today, details);
 
             db.Opportunities.Add(opportunity);
+            CustomPropertyRules.Apply(opportunity, customProperties.Value);
             await db.SaveChangesAsync(cancellationToken);
 
             return new Result(opportunity.Id);

@@ -71,5 +71,7 @@ internal sealed class MergePatch
         }
     }
 
+    public void AddError(string field, string[] messages) => _errors[field] = messages;
+
     public IResult ValidationProblem() => ApiResults.ValidationProblem(_errors);
 }

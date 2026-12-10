@@ -1,5 +1,6 @@
 using SoloCrm.Domain.Activities;
 using SoloCrm.Domain.Common;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Domain.Opportunities;
 using SoloCrm.Domain.Organizations;
 
@@ -10,6 +11,24 @@ namespace SoloCrm.Web.Components.Shared;
 /// </summary>
 public static class Labels
 {
+    public static string For(PropertyType type) => type switch
+    {
+        PropertyType.Text => "Text",
+        PropertyType.LongText => "Mehrzeiliger Text",
+        PropertyType.Number => "Zahl",
+        PropertyType.Date => "Datum",
+        PropertyType.Boolean => "Ja/Nein",
+        PropertyType.Select => "Auswahlliste",
+        _ => "Link (URL)",
+    };
+
+    public static string For(PropertyEntityType type) => type switch
+    {
+        PropertyEntityType.Contact => "Kontakte",
+        PropertyEntityType.Organization => "Organisationen",
+        _ => "Anfragen",
+    };
+
     public static string For(OrganizationType type) => type switch
     {
         OrganizationType.Client => "Endkunde",

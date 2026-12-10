@@ -1,9 +1,11 @@
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using SoloCrm.Application.Abstractions;
+using SoloCrm.Application.Features.CustomProperties;
 using SoloCrm.Application.Features.Search;
 using SoloCrm.Application.Features.Tags;
 using SoloCrm.Domain.Common;
+using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Domain.Opportunities;
 
 namespace SoloCrm.Application.Features.Opportunities;
@@ -20,7 +22,8 @@ public static class GetOpportunities
         bool IncludeArchived = false,
         int PageIndex = 0,
         int PageSize = Paging.DefaultPageSize,
-        IReadOnlyCollection<Guid>? TagIds = null) : IPagedQuery;
+        IReadOnlyCollection<Guid>? TagIds = null,
+        IReadOnlyCollection<CustomPropertyFilter>? CustomPropertyFilters = null) : IPagedQuery;
 
     public sealed record Item(
         Guid Id,
@@ -36,7 +39,8 @@ public static class GetOpportunities
         bool IsArchived,
         DateOnly ReceivedOn,
         DateTimeOffset CreatedAt,
-        IReadOnlyList<TagRef> Tags);
+        IReadOnlyList<TagRef> Tags,
+        IReadOnlyDictionary<string, PropertyValue>? CustomProperties = null);
 
     public sealed record Result(IReadOnlyList<Item> Items, int TotalCount);
 
@@ -77,6 +81,16 @@ public static class GetOpportunities
                 opportunities = opportunities.Where(o => db.OpportunityTags.Any(t => t.OpportunityId == o.Id && tagIds.Contains(t.TagId)));
             }
 
+            // Custom property filters are AND-combined (SPEC 2.7).
+            var filtered = await CustomPropertyFilters.ApplyAsync(
+                db, opportunities, PropertyEntityType.Opportunity, query.CustomPropertyFilters, cancellationToken);
+            if (filtered.IsFailure)
+            {
+                return filtered.Error;
+            }
+
+            opportunities = filtered.Value;
+
             var term = SearchTerm.Parse(query.Search);
             if (term is not null)
             {
@@ -110,7 +124,8 @@ public static class GetOpportunities
                         .Where(t => t.OpportunityId == o.Id)
                         .OrderBy(t => t.Tag!.Name)
                         .Select(t => new TagRef(t.TagId, t.Tag!.Name, t.Tag.Color))
-                        .ToList()))
+                        .ToList(),
+                    o.CustomProperties))
                 .ToListAsync(cancellationToken);
 
             return new Result(items, totalCount);

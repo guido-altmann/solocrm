@@ -19,6 +19,6 @@
 | [015](0015-versionierung-gitversion.md) | Versionierung mit GitVersion | Accepted |
 | [016](0016-datenanreicherung-in-der-app.md) | Datenanreicherung in der App über einen Foundry-Agent mit Websuche | Accepted |
 | [017](0017-ki-zusammenfassung-von-aktivitaeten.md) | KI-Zusammenfassung der Aktivitäten über ein Modell-Deployment in Foundry | Accepted |
-| [018](0018-eigene-felder-definitionen-und-jsonb.md) | Eigene Felder als Definitionen mit typisierten Werten in jsonb | Proposed |
+| [018](0018-eigene-felder-definitionen-und-jsonb.md) | Eigene Felder als Definitionen mit typisierten Werten in jsonb | Accepted |
 
 Neue ADRs: Vorlage `0000-template.md` kopieren, fortlaufend nummerieren, Tabelle ergänzen.

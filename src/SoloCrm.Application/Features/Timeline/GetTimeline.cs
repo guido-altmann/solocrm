@@ -278,6 +278,9 @@ public static class GetTimeline
                 .ThenByDescending(x => x.Suggestion.Id)
                 .Take(take)
                 .ToListAsync(cancellationToken);
+            var labels = rows.Count == 0
+                ? new Dictionary<EnrichmentField, string>()
+                : await EnrichmentValues.LabelsAsync(db, cancellationToken);
 
             return rows.Select(x =>
             {
@@ -292,7 +295,7 @@ public static class GetTimeline
                     Changes:
                     [
                         new Change(
-                            EnrichmentValues.Label(s.Field),
+                            labels[s.Field],
                             s.CurrentValue is null ? TimelineAuditFilter.Missing : EnrichmentValues.Display(s.Field, s.CurrentValue),
                             EnrichmentValues.Display(s.Field, s.ProposedValue)),
                     ],

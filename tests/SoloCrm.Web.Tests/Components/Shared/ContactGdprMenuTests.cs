@@ -99,7 +99,7 @@ public sealed class ContactGdprMenuTests : BunitContext
         DateTimeOffset.UnixEpoch,
         new ExportContactData.ContactData(
             ContactId, "Ada", "Lovelace", "ada@example.test", null, null, null, LeadSource.Referral, false,
-            new ExportContactData.AddressExport(null, null, null, null, null, null), new Dictionary<string, string>(), null, [],
+            new ExportContactData.AddressExport(null, null, null, null, null, null), [], null, [],
             DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch),
         [],
         [],
