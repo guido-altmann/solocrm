@@ -1,5 +1,7 @@
-mode: ContinuousDelivery
-tag-prefix: '[vV]?'
-branches:
-  main:
-    increment: Minor
+calculation:
+  branches:
+    main:
+      increment: Minor
+  mode: ContinuousDelivery
+  tag-prefix: "[vV]?"
+output: {}
