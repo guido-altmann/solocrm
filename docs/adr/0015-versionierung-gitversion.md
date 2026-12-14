@@ -28,7 +28,7 @@ Die laufende App soll ihre Version anzeigen (Drawer, SOL-39), ohne dass die Vers
 **Kontext:** Jeder Stand auf `main` soll eine eigene, getaggte Minor-Version bekommen (`1.26.0` → `1.27.0` → `1.28.0`), statt Zwischenstände wie `1.26.1-3` zu zeigen. GitVersion rechnet immer ab dem letzten Tag; ohne neuen Tag würden zwei Merges beide `1.27.0-N` ergeben.
 
 **Entscheidung:**
-- `GitVersion.yml`: `branches.main.increment: Minor`.
+- `GitVersion.yml`: `calculation.branches.main.increment: Minor` (Konfigurationsformat v7, seit `GitVersion.MsBuild` 7.x).
 - `docker.yml` hat einen vorgeschalteten Job `tag`: Nach grünem „Build & Test“ auf `main` berechnet er `GitVersion_MajorMinorPatch` und setzt den Tag ohne Präfix auf den getesteten Commit (`contents: write`, nur dieser Job). Ist der Commit schon getaggt, tut er nichts (idempotent bei Re-Run und `workflow_dispatch`). Der Job `image` läuft danach (`needs: tag`) und baut mit der exakten Version als `APP_VERSION`.
 - Bewusst im selben Workflow statt in einem eigenen: Zwei Workflows auf dasselbe `workflow_run`-Ereignis liefen parallel, und das Image könnte vor dem Tag mit einer Zwischenversion gebaut werden. Die `concurrency`-Gruppe `docker-main` serialisiert aufeinanderfolgende Merges, sodass jeder Commit nacheinander seine Version bekommt.
 
