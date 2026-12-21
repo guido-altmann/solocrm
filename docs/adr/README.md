@@ -20,5 +20,6 @@
 | [016](0016-datenanreicherung-in-der-app.md) | Datenanreicherung in der App über einen Foundry-Agent mit Websuche | Accepted |
 | [017](0017-ki-zusammenfassung-von-aktivitaeten.md) | KI-Zusammenfassung der Aktivitäten über ein Modell-Deployment in Foundry | Accepted |
 | [018](0018-eigene-felder-definitionen-und-jsonb.md) | Eigene Felder als Definitionen mit typisierten Werten in jsonb | Accepted |
+| [019](0019-e2e-tests-mit-playwright.md) | End-to-End-Tests mit Playwright für .NET | Accepted |
 
 Neue ADRs: Vorlage `0000-template.md` kopieren, fortlaufend nummerieren, Tabelle ergänzen.
