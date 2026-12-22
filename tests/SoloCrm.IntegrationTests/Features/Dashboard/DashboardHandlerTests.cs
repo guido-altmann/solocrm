@@ -104,6 +104,54 @@ public sealed class DashboardHandlerTests(PostgresFixture postgres) : HandlerTes
         result.Error.Should().BeOfType<ValidationError>();
     }
 
+    [Fact]
+    public async Task GetDashboard_OpenRequestsAndIntake_CountsByStageAndCalendarWeek()
+    {
+        // Today is Tuesday, 2026-09-29 (KW 40); the eight weeks start on Monday, 2026-08-10 (KW 33).
+        await CreateAsync(new CreateOpportunity.Command("A", StageId: DefaultStages.Applied));
+        await CreateAsync(new CreateOpportunity.Command("B", StageId: DefaultStages.Applied, ReceivedOn: new DateOnly(2026, 9, 28)));
+        await CreateAsync(new CreateOpportunity.Command("C", StageId: DefaultStages.InTalks, ReceivedOn: new DateOnly(2026, 9, 27)));
+        await CreateAsync(new CreateOpportunity.Command("Before window", ReceivedOn: new DateOnly(2026, 8, 9)));
+        await WinAsync(new CreateOpportunity.Command("Won", ReceivedOn: new DateOnly(2026, 8, 10)));
+        var archived = await CreateAsync(new CreateOpportunity.Command("Archived", StageId: DefaultStages.Applied));
+        await SendAsync<ArchiveOpportunity.Command, ArchiveOpportunity.Result>(new ArchiveOpportunity.Command(archived));
+
+        var dashboard = (await QueryAsync<GetDashboard.Query, GetDashboard.Result>(new GetDashboard.Query(GetDashboard.Period.Last3Months))).Value;
+
+        dashboard.Open.Count.Should().Be(4);
+        dashboard.Open.Stages.Select(s => (s.StageId, s.Name, s.Count)).Should().Equal(
+            (DefaultStages.New, "Neu", 1),
+            (DefaultStages.Applied, "Beworben", 2),
+            (DefaultStages.InTalks, "Im Gespräch", 1),
+            (DefaultStages.Offer, "Angebot", 0));
+        dashboard.WeeklyIntake.Should().HaveCount(GetDashboard.IntakeWeeks);
+        dashboard.WeeklyIntake.Select(w => w.Week).Should().Equal(33, 34, 35, 36, 37, 38, 39, 40);
+        dashboard.WeeklyIntake[0].Start.Should().Be(new DateOnly(2026, 8, 10));
+        dashboard.WeeklyIntake[^1].Should().Be(new GetDashboard.WeekCount(2026, 40, new DateOnly(2026, 9, 28), 2));
+        dashboard.WeeklyIntake.Select(w => w.Count).Should().Equal(1, 0, 0, 0, 0, 0, 1, 2);
+    }
+
+    [Fact]
+    public async Task GetDashboard_AfterMidnightOnMondayInBerlin_StartsNewWeek()
+    {
+        Time.SetUtcNow(new DateTimeOffset(2026, 10, 4, 22, 30, 0, TimeSpan.Zero)); // Monday, 00:30 in Berlin (CEST)
+
+        var dashboard = (await QueryAsync<GetDashboard.Query, GetDashboard.Result>(new GetDashboard.Query())).Value;
+
+        dashboard.WeeklyIntake[^1].Should().Be(new GetDashboard.WeekCount(2026, 41, new DateOnly(2026, 10, 5), 0));
+    }
+
+    [Fact]
+    public async Task GetDashboard_WeekAcrossNewYear_UsesIsoWeekYear()
+    {
+        Time.SetUtcNow(new DateTimeOffset(2027, 1, 1, 12, 0, 0, TimeSpan.Zero)); // Friday, KW 53 of 2026
+
+        var dashboard = (await QueryAsync<GetDashboard.Query, GetDashboard.Result>(new GetDashboard.Query())).Value;
+
+        dashboard.WeeklyIntake[^1].Should().Be(new GetDashboard.WeekCount(2026, 53, new DateOnly(2026, 12, 28), 0));
+        dashboard.WeeklyIntake[0].Week.Should().Be(46);
+    }
+
     private async Task<Guid> CreateAsync(CreateOpportunity.Command command)
     {
         var result = await SendAsync<CreateOpportunity.Command, CreateOpportunity.Result>(command);

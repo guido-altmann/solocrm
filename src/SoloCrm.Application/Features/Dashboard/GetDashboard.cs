@@ -1,3 +1,4 @@
+using System.Globalization;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 using SoloCrm.Application.Abstractions;
@@ -7,8 +8,9 @@ namespace SoloCrm.Application.Features.Dashboard;
 
 /// <summary>
 /// Key figures of the „Kennzahlen“ screen (SOL-10, SPEC 3.3 S7): win rate, average hourly rate (won and all requests,
-/// daily rates normalized via <c>HoursPerDay</c>), pipeline value and MRR of running retainers. Win rate and average
-/// rate refer to the selected period, pipeline value and MRR to today. Archived requests are not counted. Amounts are
+/// daily rates normalized via <c>HoursPerDay</c>), pipeline value and MRR of running retainers, plus the open requests by
+/// stage and the requests received per week (SOL-66). Win rate and average rate refer to the selected period, pipeline
+/// value, MRR, open requests and weekly intake to today. Archived requests are not counted. Amounts are
 /// grouped by currency (no conversion), like the pipeline board.
 /// </summary>
 public static class GetDashboard
@@ -50,6 +52,15 @@ public static class GetDashboard
     /// </summary>
     public sealed record LostReasonCount(LostReason? Reason, int Count);
 
+    /// <summary>Number of open requests in an open stage; all open stages in board order, also those without requests.</summary>
+    public sealed record StageCount(Guid StageId, string Name, int Count);
+
+    /// <summary>Open requests today, split by stage.</summary>
+    public sealed record OpenRequests(int Count, IReadOnlyList<StageCount> Stages);
+
+    /// <summary>Requests received (by <c>ReceivedOn</c>) in the ISO week starting on <see cref="Start"/> (Monday).</summary>
+    public sealed record WeekCount(int Year, int Week, DateOnly Start, int Count);
+
     public sealed record Result(
         Period Period,
         DateOnly? From,
@@ -58,7 +69,12 @@ public static class GetDashboard
         IReadOnlyList<RateAverage> AllHourlyRates,
         PipelineValue Pipeline,
         RecurringRevenue Mrr,
-        IReadOnlyList<LostReasonCount> LostReasons);
+        IReadOnlyList<LostReasonCount> LostReasons,
+        OpenRequests Open,
+        IReadOnlyList<WeekCount> WeeklyIntake);
+
+    /// <summary>Number of calendar weeks in <see cref="Result.WeeklyIntake"/>, the current (partial) week last.</summary>
+    public const int IntakeWeeks = 8;
 
     public sealed class Validator : AbstractValidator<Query>
     {
@@ -91,6 +107,7 @@ public static class GetDashboard
                 .AsNoTracking()
                 .Where(o => !o.IsArchived)
                 .Select(o => new Row(
+                    o.StageId,
                     o.Stage!.Status,
                     o.Pricing,
                     o.Duration,
@@ -101,6 +118,20 @@ public static class GetDashboard
                     o.ClosedAt,
                     o.LostReason))
                 .ToListAsync(cancellationToken);
+
+            var openStages = await db.Stages
+                .AsNoTracking()
+                .Where(s => s.Status == StageStatus.Open)
+                .OrderBy(s => s.SortOrder)
+                .ThenBy(s => s.Id)
+                .Select(s => new { s.Id, s.Name })
+                .ToListAsync(cancellationToken);
+
+            var open = opportunities.Where(o => o.Status == StageStatus.Open).ToList();
+            var openByStage = open.CountBy(o => o.StageId).ToDictionary();
+            var openRequests = new OpenRequests(
+                open.Count,
+                openStages.Select(s => new StageCount(s.Id, s.Name, openByStage.GetValueOrDefault(s.Id))).ToList());
 
             var inPeriod = opportunities.Where(o => from is null || o.ReceivedOn >= from).ToList();
             var closedInPeriod = opportunities
@@ -113,9 +144,31 @@ public static class GetDashboard
                 WinRateOf(closedInPeriod),
                 Averages(inPeriod.Where(o => o.Status == StageStatus.Won), valuation),
                 Averages(inPeriod, valuation),
-                PipelineOf(opportunities.Where(o => o.Status == StageStatus.Open).ToList(), valuation),
+                PipelineOf(open, valuation),
                 MrrOf(opportunities.Where(o => o.Status == StageStatus.Won), today),
-                LostReasonsOf(closedInPeriod));
+                LostReasonsOf(closedInPeriod),
+                openRequests,
+                WeeklyIntakeOf(opportunities, today));
+        }
+
+        // The last IntakeWeeks ISO weeks up to and including the current one, weeks without requests as 0.
+        private static List<WeekCount> WeeklyIntakeOf(List<Row> opportunities, DateOnly today)
+        {
+            var currentWeek = today.AddDays(-(((int)today.DayOfWeek + 6) % 7));
+            var firstWeek = currentWeek.AddDays(-7 * (IntakeWeeks - 1));
+            var byWeek = opportunities
+                .Where(o => o.ReceivedOn >= firstWeek && o.ReceivedOn <= today)
+                .CountBy(o => (o.ReceivedOn.DayNumber - firstWeek.DayNumber) / 7)
+                .ToDictionary();
+
+            return Enumerable.Range(0, IntakeWeeks)
+                .Select(i =>
+                {
+                    var start = firstWeek.AddDays(7 * i);
+                    var date = start.ToDateTime(TimeOnly.MinValue);
+                    return new WeekCount(ISOWeek.GetYear(date), ISOWeek.GetWeekOfYear(date), start, byWeek.GetValueOrDefault(i));
+                })
+                .ToList();
         }
 
         private static DateOnly? StartOf(Period period, DateOnly today) => period switch
@@ -186,6 +239,7 @@ public static class GetDashboard
                 .ToList();
 
         private sealed record Row(
+            Guid StageId,
             StageStatus Status,
             Pricing? Pricing,
             Duration? Duration,

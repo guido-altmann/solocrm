@@ -101,11 +101,15 @@ else
         <MudItem xs="12" md="6">
             <LostReasonChart Reasons="_dashboard.LostReasons" />
         </MudItem>
+
+        <MudItem xs="12" md="6">
+            <OpenRequestsCard Open="_dashboard.Open" Weeks="_dashboard.WeeklyIntake" />
+        </MudItem>
     </MudGrid>
 
     <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-4">
-        Win-Rate und Stundensätze beziehen sich auf den Zeitraum (abgeschlossen bzw. eingegangen), Pipeline-Wert und MRR
-        auf heute. Tagessätze werden über „Stunden pro Tag“ aus den Einstellungen umgerechnet, Beträge nicht zwischen
+        Win-Rate, Stundensätze und Absagegründe beziehen sich auf den Zeitraum (abgeschlossen bzw. eingegangen),
+        Pipeline-Wert, MRR und offene Anfragen auf heute, die Eingänge auf die letzten 8 Kalenderwochen. Tagessätze werden über „Stunden pro Tag“ aus den Einstellungen umgerechnet, Beträge nicht zwischen
         Währungen umgerechnet. Archivierte Anfragen zählen nicht.
     </MudText>
 }

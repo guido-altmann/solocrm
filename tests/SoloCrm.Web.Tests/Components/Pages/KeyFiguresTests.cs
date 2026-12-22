@@ -33,7 +33,9 @@ public sealed class KeyFiguresTests : BunitContext
             [new GetDashboard.RateAverage("EUR", 95m, 9), new GetDashboard.RateAverage("CHF", 120m, 1)],
             new GetDashboard.PipelineValue([new GetDashboard.MoneyTotal("CHF", 5_000m), new GetDashboard.MoneyTotal("EUR", 46_000.4m)], 5, 1),
             new GetDashboard.RecurringRevenue([new GetDashboard.MoneyTotal("EUR", 2_500m)], 1),
-            [new GetDashboard.LostReasonCount(LostReason.Price, 2), new GetDashboard.LostReasonCount(LostReason.DeclinedByMe, 1)]));
+            [new GetDashboard.LostReasonCount(LostReason.Price, 2), new GetDashboard.LostReasonCount(LostReason.DeclinedByMe, 1)],
+            new GetDashboard.OpenRequests(5, [new GetDashboard.StageCount(Guid.CreateVersion7(), "Beworben", 5)]),
+            []));
 
         var page = Render<KeyFigures>();
 
@@ -46,6 +48,7 @@ public sealed class KeyFiguresTests : BunitContext
         page.Find("[data-figure=pipeline]").TextContent.Should().Contain("5 offene Anfragen").And.Contain("davon 1 ohne Wert");
         page.Find("[data-figure=mrr]").TextContent.Should().Contain("2.500 €/Monat").And.Contain("1 laufender Retainer");
         page.FindComponent<LostReasonChart>().Instance.Reasons.Should().HaveCount(2);
+        page.FindComponent<OpenRequestsCard>().Instance.Open.Count.Should().Be(5);
     }
 
     [Fact]
@@ -58,7 +61,7 @@ public sealed class KeyFiguresTests : BunitContext
             [],
             [],
             new GetDashboard.PipelineValue([], 0, 0),
-            new GetDashboard.RecurringRevenue([], 0), []));
+            new GetDashboard.RecurringRevenue([], 0), [], NoOpenRequests, []));
 
         var page = Render<KeyFigures>();
 
@@ -75,7 +78,7 @@ public sealed class KeyFiguresTests : BunitContext
     public async Task ChangePeriod_SelectsPeriod_ReloadsWithPeriod()
     {
         Returns(new GetDashboard.Result(GetDashboard.Period.Last12Months, null, new GetDashboard.WinRate(0, 0, 0), [], [],
-            new GetDashboard.PipelineValue([], 0, 0), new GetDashboard.RecurringRevenue([], 0), []));
+            new GetDashboard.PipelineValue([], 0, 0), new GetDashboard.RecurringRevenue([], 0), [], NoOpenRequests, []));
         var page = Render<KeyFigures>();
 
         await page.InvokeAsync(() => page.FindComponent<MudSelect<GetDashboard.Period>>().Instance.ValueChanged.InvokeAsync(GetDashboard.Period.Last3Months));
@@ -126,8 +129,10 @@ public sealed class KeyFiguresTests : BunitContext
         page.Find("[data-figure=win-rate]").TextContent.Should().Contain("13 %");
     }
 
+    private static readonly GetDashboard.OpenRequests NoOpenRequests = new(0, []);
+
     private static GetDashboard.Result Empty(GetDashboard.Period period, int won) => new(period, null,
-        new GetDashboard.WinRate(won, 0, 0), [], [], new GetDashboard.PipelineValue([], 0, 0), new GetDashboard.RecurringRevenue([], 0), []);
+        new GetDashboard.WinRate(won, 0, 0), [], [], new GetDashboard.PipelineValue([], 0, 0), new GetDashboard.RecurringRevenue([], 0), [], NoOpenRequests, []);
 
     private void Returns(GetDashboard.Result result) =>
         _dashboard.Handle(Arg.Any<GetDashboard.Query>(), Arg.Any<CancellationToken>()).Returns(Result<GetDashboard.Result>.Success(result));
