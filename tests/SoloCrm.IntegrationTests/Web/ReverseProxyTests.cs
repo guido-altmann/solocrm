@@ -3,7 +3,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
-using static SoloCrm.IntegrationTests.Web.CrmWebApplicationFactory;
+using static SoloCrm.Testing.CrmWebApplicationFactory;
 
 namespace SoloCrm.IntegrationTests.Web;
 

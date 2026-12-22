@@ -87,11 +87,14 @@ Die Version wird beim Build von [GitVersion](https://gitversion.net) aus den Git
 ```bash
 dotnet test                                            # alle Tests (Integrationstests brauchen Docker)
 dotnet test --filter-not-trait "Category=Integration"  # schnell, ohne Docker
+dotnet test --filter-trait "Category=E2E"              # nur die Browser-Tests (Playwright, ADR-019)
 
 # Testabdeckung von Domain und Application (Cobertura je Testprojekt, zusammengefasst als Tabelle)
 dotnet test --coverage --coverage-output-format cobertura --coverage-settings tests/coverage.config --results-directory TestResults
 python3 tests/coverage-summary.py TestResults/*.cobertura.xml
 ```
+
+Die E2E-Tests brauchen einmalig Chromium: `pwsh tests/SoloCrm.E2ETests/bin/Debug/net11.0/playwright.ps1 install chromium` (nach dem ersten Build). Ohne PowerShell geht es über den mitgelieferten Treiber: `tests/SoloCrm.E2ETests/bin/Debug/net11.0/.playwright/node/darwin-arm64/node tests/SoloCrm.E2ETests/bin/Debug/net11.0/.playwright/package/cli.js install chromium` (auf Intel-Macs `darwin-x64`, unter Linux `linux-x64`). `npx playwright install` taugt nur mit gepinnter Version (`npx playwright@1.66.1 …`), sonst passt die Chromium-Revision nicht zum NuGet-Paket. Schlägt ein E2E-Test fehl, liegt sein Trace unter `TestResults/playwright/` (ansehen mit `pwsh …/playwright.ps1 show-trace <datei>.zip` oder auf [trace.playwright.dev](https://trace.playwright.dev)); in CI hängt er als Artifact `playwright-traces` am Workflow-Lauf.
 
 **Testabdeckung (Stand MVP, Zeilen):** Domain 99,6 %, Application 98,5 %. Die CI misst sie bei jedem Lauf und zeigt sie in der Zusammenfassung des Workflows *Build & Test*; ein Mindestwert wird noch nicht erzwungen.
 

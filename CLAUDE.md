@@ -26,6 +26,12 @@ dotnet build
 dotnet test
 dotnet test --filter-not-trait "Category=Integration"   # schnell, ohne Docker (xunit.v3 / Microsoft.Testing.Platform)
 
+# E2E-Tests (Playwright, ADR-019; brauchen Docker): Chromium einmalig nach dem Build installieren (pwsh unter macOS: `brew install powershell`)
+pwsh tests/SoloCrm.E2ETests/bin/Debug/net11.0/playwright.ps1 install chromium
+# … oder ohne PowerShell über den mitgelieferten Treiber (Intel-Mac: darwin-x64 statt darwin-arm64)
+tests/SoloCrm.E2ETests/bin/Debug/net11.0/.playwright/node/darwin-arm64/node tests/SoloCrm.E2ETests/bin/Debug/net11.0/.playwright/package/cli.js install chromium
+dotnet test --filter-trait "Category=E2E"
+
 # Migrationen (immer aus dem Repo-Root; dotnet-ef ist als lokales Tool gepinnt: einmalig `dotnet tool restore`)
 dotnet ef migrations add <Name> -p src/SoloCrm.Infrastructure -s src/SoloCrm.Web -o Persistence/Migrations
 dotnet ef database update     -p src/SoloCrm.Infrastructure -s src/SoloCrm.Web
@@ -66,6 +72,8 @@ docker build -t solocrm:local .
 - UI-Komponenten mit Logik bekommen bUnit-Tests.
 - Namensschema: `Method_Scenario_ExpectedResult`
 - Integrationstests mit `[Trait("Category","Integration")]` markieren.
+- **E2E-Tests** (`tests/SoloCrm.E2ETests`, ADR-019) nur für Abläufe, die einen echten Browser brauchen: Circuit und JS-Interop, MudBlazor-Popovers und Drag & Drop, Auth-Redirects und Cookies, Passkeys, Downloads, Zwischenablage. Was sich ohne Browser prüfen lässt, bleibt in bUnit (Komponentenlogik) oder `WebApplicationFactory` (HTTP). Obergrenze etwa 15 Tests.
+- E2E-Tests erben von `E2ETest` (trägt die Traits `Integration` und `E2E`, frischer Browser-Kontext, angemeldet über den einmal gespeicherten Login, Trace bei Fehlschlag in `TestResults/playwright`). Seiten mit `GotoInteractiveAsync` öffnen; selektieren über Rolle, Label oder `data-testid`, nie über MudBlazor-CSS-Klassen; keine festen Wartezeiten. Fehlen zugängliche Namen, werden sie in der Komponente ergänzt.
 
 ## Arbeitsweise
 1. Vor der Umsetzung eines Tickets: das Jira-Ticket und die dort verlinkten Abschnitte in `docs/SPEC.md` lesen und einen kurzen Plan nennen. Beim Start das Ticket auf „In Arbeit“ setzen.

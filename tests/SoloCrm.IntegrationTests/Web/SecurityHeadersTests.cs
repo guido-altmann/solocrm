@@ -2,7 +2,7 @@ using System.Net;
 using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Mvc.Testing;
 using SoloCrm.Web.Endpoints;
-using static SoloCrm.IntegrationTests.Web.CrmWebApplicationFactory;
+using static SoloCrm.Testing.CrmWebApplicationFactory;
 
 namespace SoloCrm.IntegrationTests.Web;
 

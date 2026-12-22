@@ -1,7 +1,7 @@
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using SoloCrm.Infrastructure.Identity;
-using static SoloCrm.IntegrationTests.Web.CrmWebApplicationFactory;
+using static SoloCrm.Testing.CrmWebApplicationFactory;
 
 namespace SoloCrm.IntegrationTests.Web;
 

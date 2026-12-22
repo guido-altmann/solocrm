@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using static SoloCrm.IntegrationTests.Web.CrmWebApplicationFactory;
+using static SoloCrm.Testing.CrmWebApplicationFactory;
 
 namespace SoloCrm.IntegrationTests.Web;
 

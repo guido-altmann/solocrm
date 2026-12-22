@@ -7,6 +7,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\SoloCrm.Web\SoloCrm.Web.csproj" />
+    <ProjectReference Include="..\SoloCrm.Testing\SoloCrm.Testing.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="SoloCrm.Testing" />
   </ItemGroup>
 
   <ItemGroup>

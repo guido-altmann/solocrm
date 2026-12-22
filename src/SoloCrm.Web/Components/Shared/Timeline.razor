@@ -52,7 +52,7 @@
                         <MudSpacer />
                         @if (entry.Kind == TimelineEntryKind.Activity)
                         {
-                            <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Dense="true" aria-label="Aktionen">
+                            <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Dense="true" AriaLabel="Aktionen">
                                 @if (entry.Direction is null)
                                 {
                                     <MudMenuItem Icon="@Icons.Material.Outlined.Edit" OnClick="() => EditAsync(entry)">Bearbeiten</MudMenuItem>

@@ -11,7 +11,7 @@ using SoloCrm.Application.Features.ApiKeys;
 using SoloCrm.Application.Features.Tags;
 using SoloCrm.Application.Features.Timeline;
 using SoloCrm.Web.Endpoints;
-using static SoloCrm.IntegrationTests.Web.CrmWebApplicationFactory;
+using static SoloCrm.Testing.CrmWebApplicationFactory;
 
 namespace SoloCrm.IntegrationTests.Web;
 

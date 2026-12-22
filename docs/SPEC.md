@@ -1,7 +1,7 @@
 # SoloCRM – Spezifikation
 
 > **Arbeitstitel:** SoloCRM (frei umbenennbar; Namespace-Präfix `SoloCrm`)
-> **Status:** v1.31 · **Stand:** 2026-12-22 · **Owner:** Guido Altmann
+> **Status:** v1.32 · **Stand:** 2026-12-22 · **Owner:** Guido Altmann
 
 Dieses Dokument ist die fachliche und technische Referenz für die Entwicklung. Architekturentscheidungen stehen ausführlich in `docs/adr/`, Arbeitsanweisungen für Claude Code in `/CLAUDE.md`, die abgeschlossenen MVP-Iterationen in `docs/iterations/`; der Backlog nach dem MVP liegt im Jira-Projekt `SOL` (siehe Kap. 8).
 
@@ -546,7 +546,7 @@ Die Endpoints rufen dieselben Handler wie die UI; Validierung, Audit und Domain 
 | Logging | Serilog (Console-JSON), optional Seq |
 | CSV | CsvHelper |
 | Markdown | Markdig (Activity-Body) |
-| Tests | xUnit, AwesomeAssertions (oder Shouldly), Testcontainers.PostgreSql, bUnit, NSubstitute |
+| Tests | xUnit, AwesomeAssertions (oder Shouldly), Testcontainers.PostgreSql, bUnit, NSubstitute, Playwright für .NET (E2E, ADR-019) |
 | CI/CD | GitHub Actions (Build, Test, Secret-Scan mit gitleaks, Image-Build → GHCR; Actions per SHA gepinnt), Dependabot für NuGet, Actions und Basis-Images, Deployment über Coolify (ADR-009) |
 
 ### 7.2 Solution-Struktur
@@ -576,6 +576,8 @@ SoloCrm.sln
 │  ├─ SoloCrm.Domain.Tests/
 │  ├─ SoloCrm.Application.Tests/
 │  ├─ SoloCrm.IntegrationTests/  # Testcontainers-Postgres, WebApplicationFactory
+│  ├─ SoloCrm.E2ETests/          # Playwright, App auf Kestrel (ADR-019)
+│  ├─ SoloCrm.Testing/           # gemeinsam: PostgresFixture, CrmWebApplicationFactory
 │  └─ SoloCrm.Web.Tests/         # bUnit
 ├─ docs/ (SPEC.md, adr/, iterations/)
 ├─ deploy/ (docker-compose.dev.yml, coolify.md)
@@ -801,3 +803,4 @@ Bewusst **nicht** vorgesehen: Scraping von LinkedIn-Profilen, da das gegen die N
 | 1.29 | 2026-12-09 | Eigene Felder (SOL-11, ADR-018): `ExtraFields` → `CustomProperties` mit `PropertyDefinition` (2.2, 2.4, neuer Abschnitt 2.7), Systemfelder für Anreicherung und Import, Tab „Felder“ (S6), Abschnitt „Weitere Felder“ (S5), Listenfilter (S3/S4), Suche (7.4), REST-API (5), DSGVO-Auskunft (US-19) |
 | 1.30 | 2026-12-22 | Demnächst fällige Aufgaben auf „Heute“ (SOL-65): Abschnitt mit Vorschau `UpcomingTaskDays` (Default 3, 0–30) in S1, Einstellung in S6 und 2.4, US-12 AK3 |
 | 1.31 | 2026-12-22 | Kennzahlen um Block „Offene Anfragen“ erweitert (SOL-66): Verteilung je Stage und Eingänge pro Woche der letzten 8 Kalenderwochen (S7) |
+| 1.32 | 2026-12-22 | E2E-Tests mit Playwright (SOL-68, ADR-019): Testprojekte `SoloCrm.E2ETests` und `SoloCrm.Testing` in der Projektstruktur (7), Playwright im Stack |

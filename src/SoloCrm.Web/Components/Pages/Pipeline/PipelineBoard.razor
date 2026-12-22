@@ -37,7 +37,8 @@ else
             <div class="pipeline-closed">
                 @foreach (var column in _board.Columns.Where(c => c.Status != StageStatus.Open))
                 {
-                    <MudPaper Elevation="0" Outlined="true" Class="@($"pipeline-closed-zone pipeline-column-{column.Status.ToString().ToLowerInvariant()}")">
+                    <MudPaper Elevation="0" Outlined="true" Class="@($"pipeline-closed-zone pipeline-column-{column.Status.ToString().ToLowerInvariant()}")"
+                              role="region" aria-label="@column.Name">
                         <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1" Class="px-3 pt-2">
                             <MudIcon Icon="@(column.Status == StageStatus.Won ? Icons.Material.Filled.EmojiEvents : Icons.Material.Filled.DoNotDisturbOn)"
                                      Size="Size.Small" Color="@(column.Status == StageStatus.Won ? Color.Success : Color.Error)" />
@@ -64,7 +65,8 @@ else
             <div class="pipeline-board">
                 @foreach (var column in _board.Columns.Where(c => c.Status == StageStatus.Open))
                 {
-                    <MudPaper Elevation="0" Outlined="true" Class="pipeline-column">
+                    @* A named region per stage keeps the columns reachable for screen readers and E2E tests. *@
+                    <MudPaper Elevation="0" Outlined="true" Class="pipeline-column" role="region" aria-label="@column.Name">
                         <div class="pipeline-column-header">
                             <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="1">
                                 <MudText Typo="Typo.subtitle1"><b class="pipeline-stage-name">@column.Name</b></MudText>
@@ -85,7 +87,7 @@ else
             </div>
         </ChildContent>
         <ItemRenderer>
-            <MudCard Elevation="1" Class="pipeline-card" @onclick="() => Navigation.NavigateTo(Links.Opportunity(context.Id))">
+            <MudCard Elevation="1" Class="pipeline-card" data-testid="pipeline-card" @onclick="() => Navigation.NavigateTo(Links.Opportunity(context.Id))">
                 <MudCardContent Class="pa-3">
                     <div class="d-flex align-start">
                         <MudText Typo="Typo.body1" Class="flex-grow-1"><b>@context.Title</b></MudText>

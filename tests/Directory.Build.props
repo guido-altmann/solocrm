@@ -1,7 +1,8 @@
 <Project>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
 
-  <PropertyGroup>
+  <!-- SoloCrm.Testing is a shared library, not a test project (ADR-019). -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' != 'SoloCrm.Testing'">
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
     <IsTestProject>true</IsTestProject>
@@ -9,14 +10,19 @@
     <NoWarn>$(NoWarn);CA1707</NoWarn>
   </PropertyGroup>
 
-  <ItemGroup>
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'SoloCrm.Testing'">
+    <IsPackable>false</IsPackable>
+    <IsTestProject>false</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'SoloCrm.Testing'">
     <PackageReference Include="xunit.v3" />
     <PackageReference Include="AwesomeAssertions" />
     <!-- Coverage of Domain and Application (NFR at least 80 %, iteration 6 decision 9), see README "Tests". -->
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" />
   </ItemGroup>
 
-  <ItemGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' != 'SoloCrm.Testing'">
     <Using Include="Xunit" />
     <Using Include="AwesomeAssertions" />
   </ItemGroup>

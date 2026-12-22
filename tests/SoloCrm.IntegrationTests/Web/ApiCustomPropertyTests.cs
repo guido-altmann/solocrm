@@ -12,7 +12,7 @@ using SoloCrm.Application.Features.CustomProperties;
 using SoloCrm.Domain.Auditing;
 using SoloCrm.Domain.CustomProperties;
 using SoloCrm.Web.Endpoints;
-using static SoloCrm.IntegrationTests.Web.CrmWebApplicationFactory;
+using static SoloCrm.Testing.CrmWebApplicationFactory;
 
 namespace SoloCrm.IntegrationTests.Web;
 
