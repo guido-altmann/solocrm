@@ -29,6 +29,9 @@ public static class AppSettingKeys
 
     /// <summary>Open requests without an activity for this many days are „eingeschlafen“ (US-12).</summary>
     public static AppSettingKey<int> StaleOpportunityDays { get; } = new(nameof(StaleOpportunityDays), 7);
+
+    /// <summary>Open tasks due within this many days after today appear on „Heute“ as „demnächst fällig“; 0 hides them (SOL-65).</summary>
+    public static AppSettingKey<int> UpcomingTaskDays { get; } = new(nameof(UpcomingTaskDays), 3);
 }
 
 public static class AppSettingsExtensions

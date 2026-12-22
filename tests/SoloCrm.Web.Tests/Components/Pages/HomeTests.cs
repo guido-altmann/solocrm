@@ -39,8 +39,10 @@ public sealed class HomeTests : BunitContext
         Returns(new GetToday.Result(
             Today,
             7,
+            3,
             [Task("Angebot nachfassen", Today.AddDays(-2), new RecordRef(opportunityId, "Migration Azure"))],
             [Task("Rückruf Max", Today)],
+            [Task("Angebot schreiben", Today.AddDays(2))],
             [Task("Steuer", null)],
             [new GetToday.StaleOpportunity(opportunityId, "Migration Azure", "Beworben", "Contoso", Now.AddDays(-8), 8)],
             [new GetToday.RecentRecord(TimelineRecordType.Contact, Guid.CreateVersion7(), "Max Mustermann", Now)]));
@@ -52,6 +54,8 @@ public sealed class HomeTests : BunitContext
         overdue.QuerySelector($"a[href='/opportunities/{opportunityId}']").Should().NotBeNull("tasks on „Heute“ link to their record");
         overdue.QuerySelector("h6")!.ClassList.Should().Contain("mud-error-text");
         home.Find("[data-section=due-today]").TextContent.Should().Contain("Heute fällig (1)").And.Contain("Rückruf Max");
+        home.Find("[data-section=upcoming]").TextContent.Should().Contain("Demnächst fällig (1)")
+            .And.Contain("In den nächsten 3 Tagen fällig").And.Contain("Angebot schreiben");
         home.Find("[data-section=without-due-date]").TextContent.Should().Contain("Ohne Termin (1)");
         var stale = home.Find("[data-section=stale]");
         stale.TextContent.Should().Contain("mindestens 7 Tagen").And.Contain("Migration Azure").And.Contain("seit 8 Tagen");
@@ -62,7 +66,7 @@ public sealed class HomeTests : BunitContext
     [Fact]
     public void Render_NothingDue_ShowsEmptyTexts()
     {
-        Returns(new GetToday.Result(Today, 7, [], [], [], [], []));
+        Returns(new GetToday.Result(Today, 7, 1, [], [], [], [], [], []));
 
         var home = Render<Home>();
 
@@ -70,6 +74,17 @@ public sealed class HomeTests : BunitContext
         home.Find("[data-section=overdue] h6").ClassList.Should().NotContain("mud-error-text");
         home.Find("[data-section=due-today]").TextContent.Should().Contain("Für heute ist nichts fällig.");
         home.Find("[data-section=stale]").TextContent.Should().Contain("Alle Anfragen sind in Bewegung.");
+        home.Find("[data-section=upcoming]").TextContent.Should().Contain("Morgen fällig").And.Contain("In den nächsten Tagen ist nichts fällig.");
+    }
+
+    [Fact]
+    public void Render_NoPreviewDays_HidesUpcomingSection()
+    {
+        Returns(new GetToday.Result(Today, 7, 0, [], [], [], [], [], []));
+
+        var home = Render<Home>();
+
+        home.FindAll("[data-section=upcoming]").Should().BeEmpty();
     }
 
     private void Returns(GetToday.Result result) =>
