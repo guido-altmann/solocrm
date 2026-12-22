@@ -5,7 +5,7 @@ using SoloCrm.Application.Abstractions;
 using SoloCrm.Application.Features.CalendarFeeds;
 using SoloCrm.Application.Features.Tasks;
 using SoloCrm.Web.Endpoints;
-using static SoloCrm.IntegrationTests.Web.CrmWebApplicationFactory;
+using static SoloCrm.Testing.CrmWebApplicationFactory;
 
 namespace SoloCrm.IntegrationTests.Web;
 

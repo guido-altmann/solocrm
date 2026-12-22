@@ -1,6 +1,6 @@
 using Testcontainers.PostgreSql;
 
-namespace SoloCrm.IntegrationTests;
+namespace SoloCrm.Testing;
 
 public sealed class PostgresFixture : IAsyncLifetime
 {

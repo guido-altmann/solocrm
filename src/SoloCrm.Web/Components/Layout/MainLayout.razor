@@ -12,7 +12,8 @@
 <MudDialogProvider />
 <MudSnackbarProvider />
 
-<MudLayout data-theme="@(_isDarkMode ? "dark" : "light")">
+@* data-interactive marks the end of the first interactive render, so E2E tests know the circuit is wired up (ADR-019). *@
+<MudLayout data-theme="@(_isDarkMode ? "dark" : "light")" data-interactive="@(_isInteractive ? "true" : null)">
     <MudAppBar Elevation="1" Dense="true">
         <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start"
                        aria-label="Navigation ein-/ausblenden" OnClick="ToggleDrawer" />
@@ -49,9 +50,12 @@
     </MudDrawer>
 
     <MudMainContent>
-        <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="py-4">
-            @Body
-        </MudContainer>
+        @* MudMainContent renders a plain div; the main landmark separates page content from the app bar. *@
+        <main>
+            <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="py-4">
+                @Body
+            </MudContainer>
+        </main>
     </MudMainContent>
 </MudLayout>
 
@@ -68,6 +72,7 @@
     private IJSObjectReference? _keyboard;
     private string ShortcutLabel => _isMac ? "⌘K" : "Strg K";
     private bool _isMac;
+    private bool _isInteractive;
     private DotNetObjectReference<MainLayout>? _selfReference;
 
     // The quick-add button depends on the current page.
@@ -106,6 +111,7 @@
             return;
         }
 
+        _isInteractive = true;
         StateHasChanged();
     }
 

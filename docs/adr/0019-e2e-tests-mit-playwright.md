@@ -37,6 +37,12 @@ Randbedingungen: Es gibt einen Nutzer, CI läuft auf GitHub Actions mit Docker (
 | 7 | API-Key in den Einstellungen erzeugen; Key wird genau einmal angezeigt | Einmal-Anzeige, Clipboard |
 | 8 | Aufgaben-Kalenderfeed (ICS) herunterladen | Download-Verhalten |
 
+### Umsetzungshinweise (SOL-68)
+- **Eine App, eine Datenbank und ein Login je Testlauf** (xunit-Assembly-Fixture `E2EApp`), nicht je Testklasse: Die gespeicherten Cookies gelten nur für die App-Instanz, deren Data-Protection-Schlüssel sie ausgestellt hat. Die Tests laufen nacheinander und legen Daten mit eigenen Namen an.
+- **Basis-URL `http://localhost:<port>`** statt `127.0.0.1`: WebAuthn lehnt IP-Adressen als Relying Party ab.
+- **Der Passkey-Test nutzt einen eigenen Benutzer**, weil das Hinzufügen eines Passkeys den Security-Stamp erneuert und damit die gemeinsame Admin-Sitzung beenden würde. Außerdem bekommt er per `X-Forwarded-For` ein eigenes Login-Budget (Loopback ist ein vertrauenswürdiger Proxy). Die Anmeldung läuft über das Passkey-Autofill der Login-Seite.
+- Das gemeinsame Projekt `SoloCrm.Testing` referenziert `xunit.v3.extensibility.core` statt `xunit.v3`, weil es eine Bibliothek ist und kein Testprojekt.
+
 ## Betrachtete Optionen
 ### A: Playwright für .NET, in-process mit Kestrel (gewählt)
 **Pro:** Gleiche Sprache und gleicher Test-Runner wie der Rest. Die Testcontainers-Infrastruktur wird wiederverwendet. Ein einziges `dotnet test`. Debuggen im selben Prozess, und Services sind über `factory.Services` erreichbar (z. B. für Testdaten). **Contra:** Ein zusätzliches Paket. Der Browser-Download (rund 150 MB) muss in CI gecacht werden. `UseKestrel()` bei `WebApplicationFactory` ist noch relativ neu.

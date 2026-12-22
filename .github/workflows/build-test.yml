@@ -51,7 +51,18 @@ jobs:
       - name: Build
         run: dotnet build --no-restore -c Release
 
-      # Includes integration tests: Testcontainers uses the Docker daemon of the hosted runner.
+      # E2E tests drive headless Chromium (ADR-019). The browser download is cached per Playwright version;
+      # --with-deps installs the system libraries, which are not part of the cache.
+      - name: Cache Playwright browsers
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('Directory.Packages.props') }}
+
+      - name: Install Chromium
+        run: pwsh tests/SoloCrm.E2ETests/bin/Release/net11.0/playwright.ps1 install --with-deps chromium
+
+      # Includes integration and E2E tests: Testcontainers uses the Docker daemon of the hosted runner.
       # Coverage of Domain and Application is measured and reported, not enforced (iteration 6 decision 9).
       - name: Test
         run: >-
@@ -65,6 +76,16 @@ jobs:
           if ls TestResults/*.cobertura.xml > /dev/null 2>&1; then
             python3 tests/coverage-summary.py TestResults/*.cobertura.xml | tee -a "$GITHUB_STEP_SUMMARY"
           fi
+
+      # A failing E2E test leaves its Playwright trace (screenshots, DOM, network); open it with "playwright show-trace".
+      - name: Upload Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-traces
+          path: TestResults/playwright
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Upload coverage reports
         if: always()

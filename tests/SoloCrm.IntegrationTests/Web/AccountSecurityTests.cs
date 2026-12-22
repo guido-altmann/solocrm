@@ -13,7 +13,7 @@ using Serilog.Core;
 using Serilog.Events;
 using SoloCrm.Infrastructure.Identity;
 using SoloCrm.Web.Hosting;
-using static SoloCrm.IntegrationTests.Web.CrmWebApplicationFactory;
+using static SoloCrm.Testing.CrmWebApplicationFactory;
 
 namespace SoloCrm.IntegrationTests.Web;
 

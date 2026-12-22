@@ -5,7 +5,7 @@
     <Authorized>
         <MudMenu @ref="_menu" Icon="@Icons.Material.Filled.AccountCircle" Color="Color.Inherit"
                  AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight"
-                 aria-label="Benutzermenü">
+                 AriaLabel="Benutzermenü">
             <MudMenuItem Disabled="true">@context.User.Identity?.Name</MudMenuItem>
             <MudMenuItem AutoClose="false" OnClick="OpenAccountAsync" Icon="@Icons.Material.Filled.ManageAccounts"
                          data-testid="user-menu-account">Konto</MudMenuItem>

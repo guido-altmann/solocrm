@@ -6,7 +6,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using SoloCrm.Infrastructure.Persistence;
 
-namespace SoloCrm.IntegrationTests.Web;
+namespace SoloCrm.Testing;
 
 /// <summary>
 /// Hosts the web app against its own database on the shared Postgres container.

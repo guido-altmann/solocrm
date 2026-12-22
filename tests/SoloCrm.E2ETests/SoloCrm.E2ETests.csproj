@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Browser tests for the main UI flows (ADR-019). Run them alone with the trait filter Category=E2E -->
+
+  <PropertyGroup>
+    <!-- Every test here is an integration test: the fast run without Docker filters all of them out, which is no failure. -->
+    <TestingPlatformCommandLineArguments>$(TestingPlatformCommandLineArguments) --ignore-exit-code 8</TestingPlatformCommandLineArguments>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SoloCrm.Testing\SoloCrm.Testing.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Playwright" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Microsoft.Playwright" />
+    <Using Include="SoloCrm.Testing" />
+  </ItemGroup>
+
+</Project>
