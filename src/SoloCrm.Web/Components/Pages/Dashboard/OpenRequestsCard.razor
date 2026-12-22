@@ -75,12 +75,11 @@
 
     protected override void OnParametersSet()
     {
-        var hasOther = Open.Stages.Count > Slots;
-        var named = hasOther ? Slots - 1 : Slots;
+        // Eight categorical slots by name; „Weitere“ is a neutral gray, not a ninth hue.
         _segments = Open.Stages
-            .Take(named)
+            .Take(Slots)
             .Select((s, i) => new Segment(s.Name, s.Count, $"var(--stage-{i + 1})"))
-            .Append(new Segment("Weitere", Open.Stages.Skip(named).Sum(s => s.Count), OtherColor))
+            .Append(new Segment("Weitere", Open.Stages.Skip(Slots).Sum(s => s.Count), OtherColor))
             .Where(s => s.Count > 0)
             .ToList();
 

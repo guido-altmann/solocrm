@@ -49,9 +49,12 @@ public sealed class OpenRequestsCardTests : BunitContext
             .Add(c => c.Weeks, Weeks(0)));
 
         var legend = card.FindAll("[data-test=stage]").Select(l => l.TextContent.Trim()).ToList();
-        legend.Should().HaveCount(8);
-        legend[^1].Should().Be("3 Weitere");
-        card.FindAll(".stage-segment")[^1].GetAttribute("style").Should().Contain("var(--stage-other)");
+        legend.Should().HaveCount(9);
+        legend[7].Should().Be("1 Stage 8");
+        legend[^1].Should().Be("2 Weitere");
+        var segments = card.FindAll(".stage-segment");
+        segments[7].GetAttribute("style").Should().Contain("var(--stage-8)");
+        segments[^1].GetAttribute("style").Should().Contain("var(--stage-other)");
     }
 
     [Fact]
