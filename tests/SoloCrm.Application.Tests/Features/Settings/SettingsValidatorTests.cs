@@ -45,6 +45,22 @@ public sealed class SettingsValidatorTests
     [InlineData(366, false)]
     public void UpdateToday_Threshold_MustBeWithinRange(int days, bool valid)
     {
-        new UpdateTodaySettings.Validator().Validate(new UpdateTodaySettings.Command(days)).IsValid.Should().Be(valid);
+        new UpdateTodaySettings.Validator().Validate(new UpdateTodaySettings.Command(days, 3)).IsValid.Should().Be(valid);
+    }
+
+    [Theory]
+    [InlineData(-1, false)]
+    [InlineData(0, true)]
+    [InlineData(30, true)]
+    [InlineData(31, false)]
+    public void UpdateToday_UpcomingDays_MustBeWithinRange(int days, bool valid)
+    {
+        var validation = new UpdateTodaySettings.Validator().Validate(new UpdateTodaySettings.Command(7, days));
+
+        validation.IsValid.Should().Be(valid);
+        if (!valid)
+        {
+            validation.Errors.Should().ContainSingle().Which.PropertyName.Should().Be("UpcomingTaskDays");
+        }
     }
 }

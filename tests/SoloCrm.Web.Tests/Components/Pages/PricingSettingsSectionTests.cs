@@ -20,7 +20,7 @@ public sealed class PricingSettingsSectionTests : BunitContext
         Services.AddMudServices();
         var get = Substitute.For<IQueryHandler<GetSettings.Query, GetSettings.Result>>();
         get.Handle(Arg.Any<GetSettings.Query>(), Arg.Any<CancellationToken>())
-            .Returns(Result<GetSettings.Result>.Success(new GetSettings.Result(PricingModel.Daily, "CHF", 7.5m, 6, 7)));
+            .Returns(Result<GetSettings.Result>.Success(new GetSettings.Result(PricingModel.Daily, "CHF", 7.5m, 6, 7, 3)));
         Services.AddSingleton(get);
         Services.AddSingleton(_update);
     }

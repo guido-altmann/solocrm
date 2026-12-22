@@ -34,6 +34,29 @@ public sealed class TodayHandlerTests(PostgresFixture postgres) : HandlerTest(po
     }
 
     [Fact]
+    public async Task Get_Upcoming_ReturnsOpenTasksDueWithinPreviewDaysAfterToday()
+    {
+        var today = DateOnly.FromDateTime(Start.Date);
+        await CreateTaskAsync("Heute", today);
+        var inThreeDays = await CreateTaskAsync("In 3 Tagen", today.AddDays(3));
+        var tomorrow = await CreateTaskAsync("Morgen", today.AddDays(1));
+        var inFourDays = await CreateTaskAsync("In 4 Tagen", today.AddDays(4));
+        var done = await CreateTaskAsync("Erledigt", today.AddDays(2));
+        await SendAsync<CompleteTask.Command, CompleteTask.Result>(new CompleteTask.Command(done));
+
+        var result = await GetAsync();
+
+        result.UpcomingTaskDays.Should().Be(3);
+        result.Upcoming.Select(t => t.Id).Should().Equal(tomorrow, inThreeDays);
+
+        await Get<IAppSettings>().SetAsync(AppSettingKeys.UpcomingTaskDays, 4, Ct);
+        (await GetAsync()).Upcoming.Select(t => t.Id).Should().Equal(tomorrow, inThreeDays, inFourDays);
+
+        await Get<IAppSettings>().SetAsync(AppSettingKeys.UpcomingTaskDays, 0, Ct);
+        (await GetAsync()).Upcoming.Should().BeEmpty("0 preview days hide the section");
+    }
+
+    [Fact]
     public async Task Get_AfterMidnightInBerlinButBeforeInUtc_UsesConfiguredTimeZone()
     {
         var yesterday = await CreateTaskAsync("Gestern fällig", new DateOnly(2026, 9, 29));

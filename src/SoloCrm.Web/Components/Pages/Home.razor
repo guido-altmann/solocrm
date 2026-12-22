@@ -44,6 +44,15 @@ else
                     <TaskList Tasks="_today.DueToday" ShowLinks="true" EmptyText="Für heute ist nichts fällig." OnChanged="LoadAsync" />
                 </MudPaper>
 
+                @if (_today.UpcomingTaskDays > 0)
+                {
+                    <MudPaper Outlined="true" Class="pa-4 today-section" data-section="upcoming">
+                        <MudText Typo="Typo.h6">Demnächst fällig @Count(_today.Upcoming.Count)</MudText>
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">@UpcomingCaption(_today.UpcomingTaskDays)</MudText>
+                        <TaskList Tasks="_today.Upcoming" ShowLinks="true" EmptyText="In den nächsten Tagen ist nichts fällig." OnChanged="LoadAsync" />
+                    </MudPaper>
+                }
+
                 <MudExpansionPanels Outlined="true" Elevation="0" Class="today-section" data-section="without-due-date">
                     <MudExpansionPanel Text="@($"Ohne Termin {Count(_today.WithoutDueDate.Count)}")">
                         <TaskList Tasks="_today.WithoutDueDate" ShowLinks="true" EmptyText="Keine Aufgaben ohne Termin." OnChanged="LoadAsync" />
@@ -140,6 +149,8 @@ else
     private Task OnTaskCreated(Guid taskId) => InvokeAsync(LoadAsync);
 
     private static string Count(int count) => count > 0 ? $"({count})" : "";
+
+    private static string UpcomingCaption(int days) => days == 1 ? "Morgen fällig" : $"In den nächsten {days} Tagen fällig";
 
     private static string IconOf(TimelineRecordType type) => type switch
     {

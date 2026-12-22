@@ -7,8 +7,8 @@ using SoloCrm.Domain.Opportunities;
 namespace SoloCrm.Application.Features.Today;
 
 /// <summary>
-/// The „Heute“ view (US-12, SPEC 3.3 S1): overdue tasks, tasks due today, stale requests and recently edited
-/// records, plus the tasks without due date (collapsed, iteration 3 decision 4). „Today“ is determined in the
+/// The „Heute“ view (US-12, SPEC 3.3 S1): overdue tasks, tasks due today, tasks due in the next days (SOL-65),
+/// stale requests and recently edited records, plus the tasks without due date (collapsed, iteration 3 decision 4). „Today“ is determined in the
 /// configured time zone (decision 5).
 /// </summary>
 public static class GetToday
@@ -31,8 +31,10 @@ public static class GetToday
     public sealed record Result(
         DateOnly Today,
         int StaleOpportunityDays,
+        int UpcomingTaskDays,
         IReadOnlyList<TaskSummary> Overdue,
         IReadOnlyList<TaskSummary> DueToday,
+        IReadOnlyList<TaskSummary> Upcoming,
         IReadOnlyList<TaskSummary> WithoutDueDate,
         IReadOnlyList<StaleOpportunity> StaleOpportunities,
         IReadOnlyList<RecentRecord> RecentlyEdited);
@@ -43,18 +45,23 @@ public static class GetToday
         {
             var today = clock.Today;
             var staleDays = await settings.GetAsync(AppSettingKeys.StaleOpportunityDays, cancellationToken);
+            var upcomingDays = await settings.GetAsync(AppSettingKeys.UpcomingTaskDays, cancellationToken);
+            var upcomingUntil = today.AddDays(upcomingDays);
 
             await using var db = await dbFactory.CreateDbContextAsync(cancellationToken);
 
             var openTasks = db.Tasks.AsNoTracking().Where(t => t.CompletedAt == null);
             var overdue = await openTasks.Where(t => t.DueDate < today).ToSummaries().ToListAsync(cancellationToken);
             var dueToday = await openTasks.Where(t => t.DueDate == today).ToSummaries().ToListAsync(cancellationToken);
+            var upcoming = upcomingDays > 0
+                ? await openTasks.Where(t => t.DueDate > today && t.DueDate <= upcomingUntil).ToSummaries().ToListAsync(cancellationToken)
+                : [];
             var withoutDueDate = await openTasks.Where(t => t.DueDate == null).ToSummaries().ToListAsync(cancellationToken);
 
             var stale = await LoadStaleOpportunitiesAsync(db, today, staleDays, cancellationToken);
             var recent = await LoadRecentlyEditedAsync(db, cancellationToken);
 
-            return new Result(today, staleDays, overdue, dueToday, withoutDueDate, stale, recent);
+            return new Result(today, staleDays, upcomingDays, overdue, dueToday, upcoming, withoutDueDate, stale, recent);
         }
 
         /// <summary>
