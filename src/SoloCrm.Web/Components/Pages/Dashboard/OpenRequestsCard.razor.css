@@ -1,0 +1,163 @@
+/* Categorical slots in fixed order (validated default palette), stepped separately for the dark theme. */
+.open-requests {
+    --stage-1: #257de0;
+    --stage-2: #f47230;
+    --stage-3: #00b894;
+    --stage-4: #f2a600;
+    --stage-5: #ee7fac;
+    --stage-6: #008a17;
+    --stage-7: #6a4ce2;
+    --stage-8: #ec4647;
+    --stage-other: #9e9e9e;
+    container-type: inline-size;
+}
+
+[data-theme="dark"] .open-requests {
+    --stage-1: #338ced;
+    --stage-2: #e76624;
+    --stage-3: #00a888;
+    --stage-4: #d28e05;
+    --stage-5: #e24d8b;
+    --stage-6: #0aac23;
+    --stage-7: #9887ef;
+    --stage-8: #eb6263;
+    --stage-other: #757575;
+}
+
+.open-requests-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 16px 24px;
+    margin-bottom: 20px;
+}
+
+.open-requests-split {
+    flex: 1 1 200px;
+    max-width: 340px;
+}
+
+/* Stacked bar: 2px surface gap between segments, rounded only at the outer ends. */
+.stage-bar {
+    display: flex;
+    gap: 2px;
+    height: 12px;
+    margin: 6px 0 10px;
+}
+
+.stage-segment {
+    min-width: 4px;
+    border-radius: 0;
+}
+
+.stage-segment:first-child {
+    border-radius: 4px 0 0 4px;
+}
+
+.stage-segment:last-child {
+    border-radius: 0 4px 4px 0;
+}
+
+.stage-segment:only-child {
+    border-radius: 4px;
+}
+
+.stage-legend {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    row-gap: 4px;
+}
+
+.stage-legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.875rem;
+    color: var(--mud-palette-text-primary);
+    font-variant-numeric: tabular-nums;
+}
+
+.stage-swatch {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    flex: none;
+}
+
+.intake-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 4px 16px;
+    margin-bottom: 8px;
+}
+
+.intake {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    column-gap: 8px;
+}
+
+.intake-week {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+
+/* Column anchored at the baseline (bottom), rounded only at the data end. */
+.intake-track {
+    display: flex;
+    align-items: flex-end;
+    width: 100%;
+    height: 96px;
+    border-bottom: 1px solid var(--mud-palette-lines-default);
+}
+
+.intake-bar {
+    display: block;
+    width: 100%;
+    min-height: 4px;
+    background: var(--mud-palette-primary);
+    opacity: 0.45;
+    border-radius: 4px 4px 0 0;
+}
+
+.intake-week.current .intake-bar {
+    opacity: 1;
+}
+
+.intake-label {
+    font-size: 0.75rem;
+    color: var(--mud-palette-text-secondary);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.intake-week.current .intake-label {
+    color: var(--mud-palette-text-primary);
+    font-weight: 600;
+}
+
+@container (max-width: 380px) {
+    .intake-kw {
+        display: none;
+    }
+}
+
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+}

@@ -12,7 +12,7 @@
 <MudDialogProvider />
 <MudSnackbarProvider />
 
-<MudLayout>
+<MudLayout data-theme="@(_isDarkMode ? "dark" : "light")">
     <MudAppBar Elevation="1" Dense="true">
         <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start"
                        aria-label="Navigation ein-/ausblenden" OnClick="ToggleDrawer" />

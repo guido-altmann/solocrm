@@ -1,0 +1,101 @@
+@using SoloCrm.Application.Features.Dashboard
+
+@*
+    Open requests by stage and requests received per week (SOL-66). Stage colors follow the stage's position on the
+    board (categorical slots in fixed order, never cycled; from the ninth open stage on folded into „Weitere“), so a
+    stage keeps its color when another one is empty. The current (partial) week is highlighted.
+*@
+<MudPaper Outlined="true" Class="pa-4 key-figure" data-figure="open-requests">
+<div class="open-requests">
+    <div class="open-requests-head">
+        <div>
+            <MudText Typo="Typo.subtitle2" Class="mud-text-secondary">Offene Anfragen</MudText>
+            <MudText Typo="Typo.h4" data-test="value">@Open.Count</MudText>
+        </div>
+        @if (Open.Count > 0)
+        {
+            <div class="open-requests-split">
+                <div class="stage-bar" aria-hidden="true">
+                    @foreach (var segment in _segments)
+                    {
+                        <span class="stage-segment" style="flex-grow: @segment.Count; background: @segment.Color"
+                              title="@($"{segment.Name}: {segment.Count}")"></span>
+                    }
+                </div>
+                <ul class="stage-legend" role="list">
+                    @foreach (var segment in _segments)
+                    {
+                        <li class="stage-legend-item" data-test="stage">
+                            <span class="stage-swatch" style="background: @segment.Color" aria-hidden="true"></span>
+                            <span>@segment.Count @segment.Name</span>
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+    </div>
+
+    <div class="intake-head">
+        <MudText Typo="Typo.subtitle2">Eingänge pro Woche</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary" data-test="intake-total">@_intakeTotal in @Weeks.Count Wochen</MudText>
+    </div>
+    <ul class="intake" role="list">
+        @for (var i = 0; i < Weeks.Count; i++)
+        {
+            var week = Weeks[i];
+            var current = i == Weeks.Count - 1;
+            <li class="intake-week @(current ? "current" : null)" title="@Tooltip(week, current)" data-test="week">
+                <span class="intake-track" aria-hidden="true">
+                    @if (week.Count > 0)
+                    {
+                        <span class="intake-bar" style="height: @Height(week.Count)"></span>
+                    }
+                </span>
+                <span class="intake-label"><span class="intake-kw">KW </span>@week.Week</span>
+                <span class="visually-hidden">: @Requests(week.Count)@(current ? " (laufende Woche)" : "")</span>
+            </li>
+        }
+    </ul>
+</div>
+</MudPaper>
+
+@code {
+    private const int Slots = 8;
+    private const string OtherColor = "var(--stage-other)";
+
+    [Parameter, EditorRequired]
+    public GetDashboard.OpenRequests Open { get; set; } = new(0, []);
+
+    [Parameter, EditorRequired]
+    public IReadOnlyList<GetDashboard.WeekCount> Weeks { get; set; } = [];
+
+    private List<Segment> _segments = [];
+    private int _intakeTotal;
+    private int _intakeMax;
+
+    protected override void OnParametersSet()
+    {
+        // Eight categorical slots by name; „Weitere“ is a neutral gray, not a ninth hue.
+        _segments = Open.Stages
+            .Take(Slots)
+            .Select((s, i) => new Segment(s.Name, s.Count, $"var(--stage-{i + 1})"))
+            .Append(new Segment("Weitere", Open.Stages.Skip(Slots).Sum(s => s.Count), OtherColor))
+            .Where(s => s.Count > 0)
+            .ToList();
+
+        _intakeTotal = Weeks.Sum(w => w.Count);
+        _intakeMax = Weeks.Count == 0 ? 0 : Weeks.Max(w => w.Count);
+    }
+
+    // Relative to the busiest week, so the highest bar fills the track.
+    private string Height(int count) =>
+        $"{(100m * count / _intakeMax).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}%";
+
+    private static string Tooltip(GetDashboard.WeekCount week, bool current) =>
+        $"KW {week.Week} ({Formats.Date(week.Start)} – {Formats.Date(week.Start.AddDays(6))}): {Requests(week.Count)}"
+        + (current ? ", laufende Woche" : "");
+
+    private static string Requests(int count) => count == 1 ? "1 Anfrage" : $"{count} Anfragen";
+
+    private sealed record Segment(string Name, int Count, string Color);
+}
